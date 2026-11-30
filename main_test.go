@@ -435,3 +435,42 @@ func TestResumeDir(t *testing.T) {
 		t.Fatalf("unknown project: %q", got)
 	}
 }
+
+func TestMoveDialogDraws(t *testing.T) {
+	dir := t.TempDir()
+	old := projectsDir
+	projectsDir = dir
+	defer func() { projectsDir = old }()
+	key := projectKey("/work/proj")
+	os.MkdirAll(filepath.Join(dir, key), 0o755)
+	os.WriteFile(filepath.Join(dir, key, "a.jsonl"),
+		[]byte(`{"type":"user","cwd":"/work/proj","message":{"content":"x"}}`+"\n"), 0o600)
+
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr.Fini()
+	scr.SetSize(100, 30)
+
+	s := session{uuid: "12345678", project: key, cwd: "/work/proj", path: "/p", title: "t"}
+	a := &app{mode: modeMove, pending: &s, input: "/work/elsewhere", full: []session{s}, view: []session{s}}
+	a.draw(scr)
+
+	var screen strings.Builder
+	for y := 0; y < 30; y++ {
+		for x := 0; x < 100; x++ {
+			str, _, cw := scr.Get(x, y)
+			screen.WriteString(str)
+			if cw == 2 {
+				x++
+			}
+		}
+		screen.WriteByte('\n')
+	}
+	for _, want := range []string{"Move project", "1 sessions", "from  /work/proj", "to    > /work/elsewhere_", "-> -work-elsewhere", "[Enter] Move"} {
+		if !strings.Contains(screen.String(), want) {
+			t.Fatalf("dialog is missing %q:\n%s", want, screen.String())
+		}
+	}
+}
