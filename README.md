@@ -22,7 +22,7 @@ It reads the same transcripts `/resume` lists (`~/.claude/projects/`), in one li
 ## Install
 
 ```sh
-git clone <this repo> && cd claude-session-manager
+git clone https://github.com/UmmItKin/claude-session-manager && cd claude-session-manager
 just install        # builds and copies claude-session to ~/.local/bin
 ```
 
