@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -11,17 +12,19 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 )
 
-const hint = "j/k move  g/G  enter preview  / filter  a archive  d delete  r resume  R refresh  q quit"
+const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
 	archiveDir  = filepath.Join(homeDir(), ".claude", "session-archive")
+	sessionsDir = filepath.Join(homeDir(), ".claude", "sessions")
 )
 
 func homeDir() string {
@@ -264,6 +267,7 @@ const (
 	modeFilter
 	modeConfirm
 	modePreview
+	modeRename
 )
 
 type previewLine struct {
@@ -415,6 +419,9 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modePreview:
 		a.previewKey(ev)
 		return false
+	case modeRename:
+		a.renameKey(ev)
+		return false
 	}
 	return a.normalKey(scr, ev)
 }
@@ -458,6 +465,19 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 			a.input = ""
 		case 'a':
 			a.archiveSelected()
+		case 'n':
+			if s, ok := a.selected(); ok {
+				if isRunning(s.uuid) {
+					a.status = errRunning.Error()
+					break
+				}
+				a.pending = &s
+				a.input = s.title
+				if s.title == "(no title)" {
+					a.input = ""
+				}
+				a.mode = modeRename
+			}
 		case 'd':
 			if s, ok := a.selected(); ok {
 				a.pending = &s
@@ -554,6 +574,147 @@ func (a *app) deleteSession(s session) {
 	}
 	a.remove(s)
 	a.status = "deleted " + short(s.uuid)
+}
+
+var errRunning = errors.New("session is running; rename it inside Claude with /rename")
+
+type liveSession struct {
+	PID       int    `json:"pid"`
+	SessionID string `json:"sessionId"`
+}
+
+// isRunning reports whether a live Claude Code process owns the session. A
+// running Claude keeps its title in memory and writes it back on exit, so
+// touching its transcript would be undone or interleave with its writes.
+func isRunning(uuid string) bool {
+	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var li liveSession
+		if json.Unmarshal(b, &li) != nil || li.SessionID != uuid || li.PID <= 0 {
+			continue
+		}
+		if err := syscall.Kill(li.PID, 0); err == nil || err == syscall.EPERM {
+			return true
+		}
+	}
+	return false
+}
+
+// titleRecord is a title line in the transcript, in Claude Code's own key order.
+type titleRecord struct {
+	Type        string `json:"type"`
+	CustomTitle string `json:"customTitle,omitempty"`
+	AgentName   string `json:"agentName,omitempty"`
+	SessionID   string `json:"sessionId"`
+}
+
+// renameSession records a user title the way /rename does: custom-title and
+// agent-name lines appended to the transcript, plus <uuid>/custom-title.json.
+// The file's modification time is kept so a rename does not count as activity.
+func renameSession(s session, title string) error {
+	title = strings.Join(strings.Fields(title), " ")
+	if title == "" {
+		return errors.New("empty title")
+	}
+	if isRunning(s.uuid) {
+		return errRunning
+	}
+	info, err := os.Stat(s.path)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(s.path, os.O_RDWR|os.O_APPEND, 0)
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if info.Size() > 0 {
+		last := make([]byte, 1)
+		if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+			f.Close()
+			return err
+		}
+		if last[0] != '\n' {
+			buf.WriteByte('\n')
+		}
+	}
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.Encode(titleRecord{Type: "custom-title", CustomTitle: title, SessionID: s.uuid})
+	enc.Encode(titleRecord{Type: "agent-name", AgentName: title, SessionID: s.uuid})
+	_, werr := f.Write(buf.Bytes())
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return werr
+	}
+	os.Chtimes(s.path, info.ModTime(), info.ModTime())
+
+	p := titlePath(s.path)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	b, err := json.Marshal(titleFile{CustomTitle: title, By: "user", At: time.Now().UTC().Format("2006-01-02T15:04:05.000Z")})
+	if err != nil {
+		return err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+func (a *app) setTitle(s session, title string) {
+	for i := range a.full {
+		if a.full[i].path == s.path {
+			a.full[i].title = title
+			break
+		}
+	}
+	a.applyFilter()
+}
+
+func (a *app) renameKey(ev *tcell.EventKey) {
+	s := a.pending
+	if s == nil {
+		a.mode = modeNormal
+		return
+	}
+	switch ev.Key() {
+	case tcell.KeyEsc:
+		a.pending = nil
+		a.mode = modeNormal
+		a.status = "cancelled"
+	case tcell.KeyEnter:
+		a.pending = nil
+		a.mode = modeNormal
+		title := strings.Join(strings.Fields(a.input), " ")
+		if title == "" {
+			a.status = "cancelled"
+			return
+		}
+		if err := renameSession(*s, title); err != nil {
+			a.status = "rename failed: " + err.Error()
+			return
+		}
+		a.setTitle(*s, title)
+		a.status = "renamed " + short(s.uuid)
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		r := []rune(a.input)
+		if len(r) > 0 {
+			a.input = string(r[:len(r)-1])
+		}
+	case tcell.KeyCtrlU:
+		a.input = ""
+	case tcell.KeyRune:
+		a.input += string(ev.Rune())
+	}
 }
 
 func (a *app) archiveSelected() {
@@ -855,8 +1016,11 @@ func (a *app) draw(scr tcell.Screen) {
 			put(scr, x, h-1, w, stylePath, p)
 		}
 	}
-	if a.mode == modeConfirm {
+	switch a.mode {
+	case modeConfirm:
 		a.drawConfirm(scr, w, h)
+	case modeRename:
+		a.drawRename(scr, w, h)
 	}
 	scr.Show()
 }
@@ -873,41 +1037,21 @@ func dimBackdrop(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawConfirm overlays a centered prompt screen over the list.
-func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
-	s := a.pending
-	if s == nil {
-		return
-	}
-	cwd := prettyPath(s.cwd)
-	if cwd == "" {
-		cwd = prettyPath(s.path)
-	}
-	type line struct {
-		text     string
-		style    tcell.Style
-		selected bool
-	}
-	lines := []line{
-		{"Delete session?", styleModalTitle, false},
-		{"", styleModal, false},
-		{short(s.uuid) + "  " + s.title, styleModal, false},
-		{cwd, styleModal, false},
-		{prettyPath(s.path), styleModalDim, false},
-		{"", styleModal, false},
-	}
-	for i, opt := range []string{"Delete", "Cancel"} {
-		mark, st := "  ", styleModal
-		if i == a.confirm {
-			mark, st = "> ", styleModalSel
-		}
-		lines = append(lines, line{mark + opt, st, i == a.confirm})
-	}
-	lines = append(lines,
-		line{"", styleModal, false},
-		line{"[↑/↓] Select    [Enter] Confirm    [Esc] Cancel", styleModalDim, false},
-	)
-	inner := 0
+type dlgLine struct {
+	text     string
+	style    tcell.Style
+	selected bool
+}
+
+var (
+	styleModalAccent  = styleModalBg.Foreground(colAccent).Bold(true)
+	styleBorderAccent = styleModalBg.Foreground(colAccent)
+)
+
+// drawDialog dims the screen and draws a centered, bordered box. It reports
+// false, drawing nothing, when the terminal is too small for the box.
+func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style, minInner int) bool {
+	inner := minInner
 	for _, ln := range lines {
 		if n := runewidth.StringWidth(ln.text); n > inner {
 			inner = n
@@ -925,9 +1069,7 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	}
 	bh := len(lines) + 2
 	if w < 24 || h < bh+2 {
-		q := fmt.Sprintf("delete %s %s? [y/N]", short(s.uuid), s.title)
-		put(scr, 0, h-1, w, styleRed, q)
-		return
+		return false
 	}
 	x0 := (w - bw) / 2
 	y0 := (h - bh) / 2
@@ -941,17 +1083,17 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 			scr.SetContent(x, y, ' ', nil, styleModalBg)
 		}
 	}
-	scr.SetContent(x0, y0, '╭', nil, styleBorder)
-	scr.SetContent(x0+bw-1, y0, '╮', nil, styleBorder)
-	scr.SetContent(x0, y0+bh-1, '╰', nil, styleBorder)
-	scr.SetContent(x0+bw-1, y0+bh-1, '╯', nil, styleBorder)
+	scr.SetContent(x0, y0, '╭', nil, border)
+	scr.SetContent(x0+bw-1, y0, '╮', nil, border)
+	scr.SetContent(x0, y0+bh-1, '╰', nil, border)
+	scr.SetContent(x0+bw-1, y0+bh-1, '╯', nil, border)
 	for x := x0 + 1; x < x0+bw-1; x++ {
-		scr.SetContent(x, y0, '─', nil, styleBorder)
-		scr.SetContent(x, y0+bh-1, '─', nil, styleBorder)
+		scr.SetContent(x, y0, '─', nil, border)
+		scr.SetContent(x, y0+bh-1, '─', nil, border)
 	}
 	for y := y0 + 1; y < y0+bh-1; y++ {
-		scr.SetContent(x0, y, '│', nil, styleBorder)
-		scr.SetContent(x0+bw-1, y, '│', nil, styleBorder)
+		scr.SetContent(x0, y, '│', nil, border)
+		scr.SetContent(x0+bw-1, y, '│', nil, border)
 	}
 	for i, ln := range lines {
 		end := put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
@@ -959,6 +1101,85 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 			fill(scr, end, y0+1+i, x0+bw-1, ln.style)
 		}
 	}
+	return true
+}
+
+// drawConfirm overlays a centered prompt screen over the list.
+func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
+	s := a.pending
+	if s == nil {
+		return
+	}
+	cwd := prettyPath(s.cwd)
+	if cwd == "" {
+		cwd = prettyPath(s.path)
+	}
+	lines := []dlgLine{
+		{"Delete session?", styleModalTitle, false},
+		{"", styleModal, false},
+		{short(s.uuid) + "  " + s.title, styleModal, false},
+		{cwd, styleModal, false},
+		{prettyPath(s.path), styleModalDim, false},
+		{"", styleModal, false},
+	}
+	for i, opt := range []string{"Delete", "Cancel"} {
+		mark, st := "  ", styleModal
+		if i == a.confirm {
+			mark, st = "> ", styleModalSel
+		}
+		lines = append(lines, dlgLine{mark + opt, st, i == a.confirm})
+	}
+	lines = append(lines,
+		dlgLine{"", styleModal, false},
+		dlgLine{"[↑/↓] Select    [Enter] Confirm    [Esc] Cancel", styleModalDim, false},
+	)
+	if !drawDialog(scr, w, h, lines, styleBorder, 0) {
+		q := fmt.Sprintf("delete %s %s? [y/N]", short(s.uuid), s.title)
+		put(scr, 0, h-1, w, styleRed, q)
+	}
+}
+
+// drawRename overlays the rename prompt with a one-line text field.
+func (a *app) drawRename(scr tcell.Screen, w, h int) {
+	s := a.pending
+	if s == nil {
+		return
+	}
+	where := prettyPath(s.cwd)
+	if where == "" {
+		where = prettyPath(s.path)
+	}
+	avail := min(w-8, 56) - 3
+	if avail < 8 {
+		avail = 8
+	}
+	lines := []dlgLine{
+		{"Rename session", styleModalAccent, false},
+		{"", styleModal, false},
+		{short(s.uuid) + "  " + where, styleModalDim, false},
+		{"", styleModal, false},
+		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
+		{"", styleModal, false},
+		{"[Enter] Save    [Esc] Cancel", styleModalDim, false},
+	}
+	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
+		put(scr, 0, h-1, w, styleCyan, "rename: "+tailWidth(a.input, w-10)+"_")
+	}
+}
+
+// tailWidth keeps the end of s that fits in w terminal columns.
+func tailWidth(s string, w int) string {
+	r := []rune(s)
+	used, i := 0, len(r)
+	for i > 0 {
+		rw := max(runewidth.RuneWidth(r[i-1]), 1)
+		if used+rw > w {
+			break
+		}
+		used += rw
+		i--
+	}
+	return string(r[i:])
 }
 
 func main() {
