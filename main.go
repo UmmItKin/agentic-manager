@@ -274,6 +274,8 @@ var (
 	styleUser   = styleNormal.Foreground(colCyan).Bold(true)
 	styleClaude = styleNormal.Foreground(colAccent).Bold(true)
 
+	styleBackdrop = tcell.StyleDefault.Background(tcell.NewHexColor(0x13141c)).Foreground(tcell.NewHexColor(0x343850))
+
 	styleModalBg    = tcell.StyleDefault.Background(colModalBg)
 	styleModal      = styleModalBg.Foreground(colFg)
 	styleModalTitle = styleModalBg.Foreground(colRed).Bold(true)
@@ -831,6 +833,18 @@ func (a *app) draw(scr tcell.Screen) {
 	scr.Show()
 }
 
+// dimBackdrop fades everything already drawn. Terminals cannot blur text, so
+// flattening it to one low-contrast colour keeps the focus on the dialog.
+func dimBackdrop(scr tcell.Screen, w, h int) {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; {
+			str, _, cw := scr.Get(x, y)
+			scr.Put(x, y, str, styleBackdrop)
+			x += max(cw, 1)
+		}
+	}
+}
+
 // drawConfirm overlays a centered prompt screen over the list.
 func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	s := a.pending
@@ -889,7 +903,12 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	}
 	x0 := (w - bw) / 2
 	y0 := (h - bh) / 2
+	dimBackdrop(scr, w, h)
 	for y := y0; y < y0+bh; y++ {
+		// A wide rune straddling the left edge would hide the border.
+		if _, _, cw := scr.Get(x0-1, y); cw == 2 {
+			scr.SetContent(x0-1, y, ' ', nil, styleBackdrop)
+		}
 		for x := x0; x < x0+bw; x++ {
 			scr.SetContent(x, y, ' ', nil, styleModalBg)
 		}
