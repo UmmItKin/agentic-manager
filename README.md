@@ -1,0 +1,41 @@
+# claude-session-manager
+
+A small terminal UI for the sessions Claude Code stores under
+`~/.claude/projects/` — the same list `/resume` shows, with filtering,
+archiving, deleting and resuming. Written in Go with Bubble Tea.
+
+## Build and run
+
+```sh
+go build -o claude-session .
+./claude-session             # every project
+./claude-session -p <name>   # only project folders whose name matches
+```
+
+Install it on `PATH`:
+
+```sh
+install -m755 claude-session ~/.local/bin/
+```
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `j` / `k`, arrows | move |
+| `g` / `G` | first / last |
+| `/` | filter by title, project or id (Esc cancels) |
+| `a` | archive: move the session file to `~/.claude/session-archive/<project>/` |
+| `d` | delete the session file (asks first) |
+| `r` | resume: run `claude --resume <session-id>`, then return to the list |
+| `R` | rescan |
+| `q` | quit |
+
+Archiving is reversible: move the file back into
+`~/.claude/projects/<project>/`. Deleting is not.
+
+## Tests
+
+```sh
+go test ./...
+```
