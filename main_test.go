@@ -55,6 +55,24 @@ func TestReadMeta(t *testing.T) {
 	}
 }
 
+func TestTitlePriority(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	user := `{"type":"user","cwd":"/w","message":{"content":"prompt"}}` + "\n"
+	filler := strings.Repeat("{}\n", 400)
+	custom := `{"type":"custom-title","customTitle":"mine"}` + "\n"
+	ai := `{"type":"ai-title","aiTitle":"auto"}` + "\n"
+	for body, want := range map[string]string{
+		user + filler + ai:          "auto",
+		user + filler + custom + ai: "mine",
+		user + filler + ai + custom: "mine",
+	} {
+		os.WriteFile(p, []byte(body), 0o600)
+		if got, cwd := readMeta(p); got != want || cwd != "/w" {
+			t.Fatalf("readMeta = %q, %q; want %q", got, cwd, want)
+		}
+	}
+}
+
 func TestReadConversation(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")

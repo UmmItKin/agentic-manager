@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -43,13 +44,26 @@ type session struct {
 
 // One JSONL line; the message content is either a string or a list of blocks.
 type jsonLine struct {
-	Type    string `json:"type"`
-	Summary string `json:"summary"`
-	IsMeta  bool   `json:"isMeta"`
-	Cwd     string `json:"cwd"`
-	Message struct {
+	Type        string `json:"type"`
+	Summary     string `json:"summary"`
+	IsMeta      bool   `json:"isMeta"`
+	Cwd         string `json:"cwd"`
+	CustomTitle string `json:"customTitle"`
+	AITitle     string `json:"aiTitle"`
+	Message     struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+// titleFile is <uuid>/custom-title.json, which Claude Code keeps beside the transcript.
+type titleFile struct {
+	CustomTitle string `json:"customTitle"`
+	By          string `json:"by,omitempty"`
+	At          string `json:"at,omitempty"`
+}
+
+func titlePath(transcript string) string {
+	return filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "custom-title.json")
 }
 
 func userText(raw json.RawMessage) string {
@@ -73,35 +87,41 @@ func userText(raw json.RawMessage) string {
 	return ""
 }
 
-// readMeta returns the display title and the session's working directory.
-// Title: first summary line, else the first user message, else "(no title)".
+// readMeta returns the display title and the session's first working directory.
+// Like /resume, a custom title wins over an AI title, wherever each one appears;
+// then come the summary and the first user message. Title records sit near the
+// end of the file, so every line is read but only the useful ones are parsed.
 func readMeta(path string) (title, cwd string) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "(no title)", ""
 	}
 	defer f.Close()
+	var custom, ai, first string
 	r := bufio.NewReaderSize(f, 1<<20)
-	for i := 0; i < 300; i++ {
-		line, err := r.ReadString('\n')
-		if line != "" {
+	for i := 0; ; i++ {
+		line, err := r.ReadBytes('\n')
+		isTitle := bytes.HasPrefix(line, []byte(`{"type":"custom-title"`)) ||
+			bytes.HasPrefix(line, []byte(`{"type":"ai-title"`))
+		if isTitle || (i < 300 && (first == "" || cwd == "")) {
 			var o jsonLine
-			if json.Unmarshal([]byte(line), &o) == nil {
-				if cwd == "" && o.Cwd != "" {
+			if json.Unmarshal(line, &o) == nil {
+				if cwd == "" {
 					cwd = o.Cwd
 				}
-				if title == "" {
-					if o.Type == "summary" && o.Summary != "" {
-						title = o.Summary
-					} else if o.Type == "user" && !o.IsMeta {
-						t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
-						if t != "" && !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
-							title = t
-						}
+				switch {
+				case o.Type == "custom-title":
+					custom = o.CustomTitle
+				case o.Type == "ai-title":
+					ai = o.AITitle
+				case first != "":
+				case o.Type == "summary":
+					first = o.Summary
+				case o.Type == "user" && !o.IsMeta:
+					t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
+					if !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
+						first = t
 					}
-				}
-				if title != "" && cwd != "" {
-					break
 				}
 			}
 		}
@@ -109,10 +129,18 @@ func readMeta(path string) (title, cwd string) {
 			break
 		}
 	}
-	if title == "" {
-		title = "(no title)"
+	if custom == "" {
+		var side titleFile
+		if b, err := os.ReadFile(titlePath(path)); err == nil && json.Unmarshal(b, &side) == nil {
+			custom = side.CustomTitle
+		}
 	}
-	return title, cwd
+	for _, t := range []string{custom, ai, first} {
+		if t != "" {
+			return t, cwd
+		}
+	}
+	return "(no title)", cwd
 }
 
 func scan(projectFilter string) []session {
