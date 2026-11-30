@@ -31,7 +31,7 @@ install -m755 claude-session ~/.local/bin/
 | `Enter` | preview the conversation (`j`/`k` scroll, `q` back) |
 | `/` | filter by title, project or id (Enter applies, Esc cancels) |
 | `n` | rename: edit the title (same records as `/rename`; refused while the session is running) |
-| `m` | move: re-point the selected session's whole project to another folder path. The project folder under `~/.claude/projects/` is renamed to the new path's name (memory goes with it) and the `cwd` paths in its transcripts are rewritten. The repo folder itself is not moved. Refused while a session in the project is running |
+| `m` | move: re-point the selected session's whole project to another folder path. The project folder under `~/.claude/projects/` is renamed to the new path's name (memory goes with it) and the `cwd` paths in its transcripts are rewritten. `Tab` completes the folder path. The repo folder itself is not moved. Refused while a session in the project is running |
 | `a` | archive: move the session file to `~/.claude/session-archive/<project>/` |
 | `d` | delete the session file (menu: `↑`/`↓` select, `Enter` confirm, `Esc` cancel) |
 | `r` | resume: run `claude --resume <session-id>`, then return to the list |

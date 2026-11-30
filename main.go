@@ -355,6 +355,7 @@ type app struct {
 	status   string
 	project  string
 	moveFrom string
+	cands    []string
 	preview  []previewLine
 	pvOffset int
 	pvRows   int
@@ -953,12 +954,61 @@ func moveProject(project, newPath string) (string, int, error) {
 	return newKey, n, nil
 }
 
+// completeDir completes the last path segment of p against the folders on
+// disk, like Tab in a shell: one match is finished with "/", several extend to
+// their common prefix. It returns the new text and the matching folder names.
+func completeDir(p string) (string, []string) {
+	if p == "~" {
+		return "~/", nil
+	}
+	i := strings.LastIndex(p, "/")
+	if i < 0 {
+		return p, nil
+	}
+	dir, prefix := p[:i+1], p[i+1:]
+	entries, err := os.ReadDir(expandPath(dir))
+	if err != nil {
+		return p, nil
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")) {
+			continue
+		}
+		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && st.IsDir() {
+			names = append(names, name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return p, nil
+	case 1:
+		return dir + names[0] + "/", nil
+	}
+	common := names[0]
+	for _, n := range names[1:] {
+		for !strings.HasPrefix(n, common) {
+			common = common[:len(common)-1]
+		}
+	}
+	if len(common) > len(prefix) {
+		return dir + common, names
+	}
+	return p, names
+}
+
 func (a *app) moveKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
 		a.mode = modeNormal
 		return
 	}
+	if ev.Key() == tcell.KeyTab {
+		a.input, a.cands = completeDir(a.input)
+		return
+	}
+	a.cands = nil
 	accept, cancel := a.editInput(ev)
 	switch {
 	case cancel:
@@ -1020,9 +1070,19 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 		{"from  " + old, styleModal, false},
 		{"to    > " + tailWidth(a.input, avail) + "_", styleModal, false},
 		{"      " + hint, hintStyle, false},
-		{"", styleModal, false},
-		{"[Enter] Move    [Esc] Cancel", styleModalDim, false},
 	}
+	if len(a.cands) > 0 {
+		shown := a.cands
+		more := ""
+		if len(shown) > 6 {
+			shown, more = shown[:6], "  ..."
+		}
+		lines = append(lines, dlgLine{"      " + strings.Join(shown, "/  ") + "/" + more, styleModalAccent, false})
+	}
+	lines = append(lines,
+		dlgLine{"", styleModal, false},
+		dlgLine{"[Tab] Complete    [Enter] Move    [Esc] Cancel", styleModalDim, false},
+	)
 	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
 		put(scr, 0, h-1, w, styleCyan, "move to: "+tailWidth(a.input, w-11)+"_")
 	}
