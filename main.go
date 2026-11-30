@@ -12,10 +12,11 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"github.com/gdamore/tcell/v2"
 	"github.com/mattn/go-runewidth"
 )
+
+const hint = "j/k move  g/G top/bottom  / filter  a archive  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
@@ -177,16 +178,31 @@ func tail(s string, n int) string {
 	return string(r)
 }
 
-// Truncate then pad to a terminal width, counting CJK runes as two columns.
-func fit(s string, w int) string {
+// Truncate to a terminal width, counting CJK runes as two columns.
+func clip(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s = runewidth.Truncate(s, w, "")
-	if pad := w - runewidth.StringWidth(s); pad > 0 {
-		s += strings.Repeat(" ", pad)
+	return runewidth.Truncate(s, w, "")
+}
+
+// put draws text at (x, y), clipped at maxX, and returns the next free column.
+func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
+	for _, r := range clip(text, maxX-x) {
+		w := runewidth.RuneWidth(r)
+		if w < 1 {
+			w = 1
+		}
+		scr.SetContent(x, y, r, nil, style)
+		x += w
 	}
-	return s
+	return x
+}
+
+func fill(scr tcell.Screen, x, y, maxX int, style tcell.Style) {
+	for ; x < maxX; x++ {
+		scr.SetContent(x, y, ' ', nil, style)
+	}
 }
 
 type mode int
@@ -197,262 +213,304 @@ const (
 	modeConfirm
 )
 
-type resumedMsg struct{ err error }
-
 var (
-	boldStyle      = lipgloss.NewStyle().Bold(true)
-	dimStyle       = lipgloss.NewStyle().Faint(true)
-	selStyle       = lipgloss.NewStyle().Reverse(true)
-	underlineStyle = lipgloss.NewStyle().Underline(true)
+	styleNormal = tcell.StyleDefault
+	styleBold   = tcell.StyleDefault.Bold(true)
+	styleDim    = tcell.StyleDefault.Dim(true)
+	styleSel    = tcell.StyleDefault.Reverse(true)
+	styleHeader = tcell.StyleDefault.Underline(true)
 )
 
-type model struct {
-	full          []session
-	view          []session
-	cur           int
-	offset        int
-	filter        string
-	input         string
-	mode          mode
-	status        string
-	pending       *session
-	width         int
-	height        int
-	projectFilter string
+type app struct {
+	full    []session
+	view    []session
+	cur     int
+	offset  int
+	filter  string
+	input   string
+	mode    mode
+	pending *session
+	status  string
+	project string
 }
 
-func newModel(projectFilter string) *model {
-	m := &model{projectFilter: projectFilter}
-	m.reload()
-	return m
+func (a *app) reload() {
+	a.full = scan(a.project)
+	a.applyFilter()
+	a.clamp()
 }
 
-func (m *model) Init() tea.Cmd { return nil }
-
-func (m *model) reload() {
-	m.full = scan(m.projectFilter)
-	m.applyFilter()
-	m.clamp()
-}
-
-func (m *model) applyFilter() {
-	if m.filter == "" {
-		m.view = m.full
+func (a *app) applyFilter() {
+	if a.filter == "" {
+		a.view = append([]session(nil), a.full...)
 		return
 	}
-	f := strings.ToLower(m.filter)
-	m.view = make([]session, 0, len(m.full))
-	for _, s := range m.full {
+	f := strings.ToLower(a.filter)
+	a.view = make([]session, 0, len(a.full))
+	for _, s := range a.full {
 		if strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid), f) {
-			m.view = append(m.view, s)
+			a.view = append(a.view, s)
 		}
 	}
 }
 
-func (m *model) clamp() {
-	if len(m.view) == 0 {
-		m.cur = 0
+func (a *app) clamp() {
+	if len(a.view) == 0 {
+		a.cur = 0
 		return
 	}
-	if m.cur < 0 {
-		m.cur = 0
+	if a.cur < 0 {
+		a.cur = 0
 	}
-	if m.cur >= len(m.view) {
-		m.cur = len(m.view) - 1
+	if a.cur >= len(a.view) {
+		a.cur = len(a.view) - 1
 	}
 }
 
-func (m *model) selected() (session, bool) {
-	if m.cur < 0 || m.cur >= len(m.view) {
+func (a *app) selected() (session, bool) {
+	if a.cur < 0 || a.cur >= len(a.view) {
 		return session{}, false
 	}
-	return m.view[m.cur], true
+	return a.view[a.cur], true
 }
 
-func (m *model) removeFromFull(s session) {
-	for i := range m.full {
-		if m.full[i].path == s.path {
-			m.full = append(m.full[:i], m.full[i+1:]...)
+func (a *app) move(d int) {
+	a.cur += d
+	a.clamp()
+}
+
+func (a *app) remove(s session) {
+	for i := range a.full {
+		if a.full[i].path == s.path {
+			a.full = append(a.full[:i], a.full[i+1:]...)
 			break
 		}
 	}
-	m.applyFilter()
-	m.clamp()
+	a.applyFilter()
+	a.clamp()
 }
 
-func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-	case resumedMsg:
-		m.reload()
-		if msg.err != nil {
-			m.status = "resume failed: " + msg.err.Error()
-		} else {
-			m.status = "returned from session"
+func (a *app) run(scr tcell.Screen) {
+	scr.HideCursor()
+	for {
+		a.draw(scr)
+		switch ev := scr.PollEvent().(type) {
+		case *tcell.EventResize:
+			scr.Sync()
+		case *tcell.EventKey:
+			if a.key(scr, ev) {
+				return
+			}
 		}
-	case tea.KeyMsg:
-		return m.handleKey(msg)
 	}
-	return m, nil
 }
 
-func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	k := msg.String()
-	switch m.mode {
+// key handles one key event; it returns true when the UI should quit.
+func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
+	if ev.Key() == tcell.KeyCtrlC {
+		return true
+	}
+	switch a.mode {
 	case modeFilter:
-		switch k {
-		case "enter":
-			m.filter = m.input
-			m.input = ""
-			m.mode = modeNormal
-			m.applyFilter()
-			m.clamp()
-		case "esc":
-			m.mode = modeNormal
-			m.input = ""
-		case "backspace", "ctrl+h":
-			r := []rune(m.input)
-			if len(r) > 0 {
-				m.input = string(r[:len(r)-1])
-			}
-		case "ctrl+c":
-			return m, tea.Quit
-		default:
-			if len(msg.Runes) > 0 {
-				m.input += string(msg.Runes)
-			}
-		}
-		return m, nil
+		a.filterKey(ev)
+		return false
 	case modeConfirm:
-		if s := m.pending; s != nil && (k == "y" || k == "Y") {
-			if err := os.Remove(s.path); err != nil {
-				m.status = "delete failed: " + err.Error()
-			} else {
-				m.status = "deleted " + short(s.uuid)
-				m.removeFromFull(*s)
-			}
-		} else {
-			m.status = "cancelled"
-		}
-		m.pending = nil
-		m.mode = modeNormal
-		return m, nil
+		a.confirmKey(ev)
+		return false
 	}
-
-	m.status = ""
-	switch k {
-	case "q", "esc", "ctrl+c":
-		return m, tea.Quit
-	case "j", "down":
-		if m.cur < len(m.view)-1 {
-			m.cur++
-		}
-	case "k", "up":
-		if m.cur > 0 {
-			m.cur--
-		}
-	case "g":
-		m.cur = 0
-	case "G":
-		if len(m.view) > 0 {
-			m.cur = len(m.view) - 1
-		}
-	case "/":
-		m.mode = modeFilter
-		m.input = m.filter
-	case "R":
-		m.reload()
-		m.status = fmt.Sprintf("%d sessions", len(m.full))
-	case "a":
-		if s, ok := m.selected(); ok {
-			if dest, err := archiveSession(s); err != nil {
-				m.status = "archive failed: " + err.Error()
-			} else {
-				m.status = "archived " + short(s.uuid) + " -> " + dest
-				m.removeFromFull(s)
-			}
-		}
-	case "d":
-		if s, ok := m.selected(); ok {
-			m.pending = &s
-			m.mode = modeConfirm
-		}
-	case "r":
-		if s, ok := m.selected(); ok {
-			cmd := exec.Command("claude", "--resume", s.uuid)
-			return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-				return resumedMsg{err: err}
-			})
-		}
-	}
-	return m, nil
+	return a.normalKey(scr, ev)
 }
 
-func (m *model) View() string {
-	if m.width <= 0 {
-		return ""
+func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
+	a.status = ""
+	switch ev.Key() {
+	case tcell.KeyUp:
+		a.move(-1)
+	case tcell.KeyDown:
+		a.move(1)
+	case tcell.KeyHome:
+		a.cur = 0
+	case tcell.KeyEnd:
+		a.cur = len(a.view) - 1
+		a.clamp()
+	case tcell.KeyEsc:
+		return true
+	case tcell.KeyRune:
+		switch ev.Rune() {
+		case 'q':
+			return true
+		case 'j':
+			a.move(1)
+		case 'k':
+			a.move(-1)
+		case 'g':
+			a.cur = 0
+		case 'G':
+			a.cur = len(a.view) - 1
+			a.clamp()
+		case '/':
+			a.mode = modeFilter
+			a.input = ""
+		case 'a':
+			a.archiveSelected()
+		case 'd':
+			if s, ok := a.selected(); ok {
+				a.pending = &s
+				a.mode = modeConfirm
+			}
+		case 'r':
+			if s, ok := a.selected(); ok {
+				a.resume(scr, s)
+			}
+		case 'R':
+			a.reload()
+			a.status = fmt.Sprintf("%d sessions", len(a.full))
+		}
 	}
-	w := m.width
-	var b strings.Builder
-	b.WriteString(boldStyle.Render("Claude sessions"))
-	b.WriteByte('\n')
+	return false
+}
+
+func (a *app) filterKey(ev *tcell.EventKey) {
+	switch ev.Key() {
+	case tcell.KeyEnter:
+		a.filter = a.input
+		a.input = ""
+		a.mode = modeNormal
+		a.applyFilter()
+		a.clamp()
+	case tcell.KeyEsc:
+		a.mode = modeNormal
+		a.input = ""
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		r := []rune(a.input)
+		if len(r) > 0 {
+			a.input = string(r[:len(r)-1])
+		}
+	case tcell.KeyRune:
+		a.input += string(ev.Rune())
+	}
+}
+
+func (a *app) confirmKey(ev *tcell.EventKey) {
+	s := a.pending
+	a.pending = nil
+	a.mode = modeNormal
+	if s == nil {
+		return
+	}
+	if ev.Key() == tcell.KeyRune && (ev.Rune() == 'y' || ev.Rune() == 'Y') {
+		if err := os.Remove(s.path); err != nil {
+			a.status = "delete failed: " + err.Error()
+			return
+		}
+		a.remove(*s)
+		a.status = "deleted " + short(s.uuid)
+		return
+	}
+	a.status = "cancelled"
+}
+
+func (a *app) archiveSelected() {
+	s, ok := a.selected()
+	if !ok {
+		return
+	}
+	dest, err := archiveSession(s)
+	if err != nil {
+		a.status = "archive failed: " + err.Error()
+		return
+	}
+	a.remove(s)
+	a.status = "archived " + short(s.uuid) + " -> " + dest
+}
+
+func (a *app) resume(scr tcell.Screen, s session) {
+	if err := scr.Suspend(); err != nil {
+		a.status = "suspend failed: " + err.Error()
+		return
+	}
+	cmd := exec.Command("claude", "--resume", s.uuid)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	err := cmd.Run()
+	if rerr := scr.Resume(); rerr != nil {
+		a.status = "resume screen failed: " + rerr.Error()
+		return
+	}
+	scr.Sync()
+	a.reload()
+	if err != nil {
+		a.status = "resume failed: " + err.Error()
+		return
+	}
+	a.status = "returned from session"
+}
+
+func (a *app) draw(scr tcell.Screen) {
+	scr.Clear()
+	w, h := scr.Size()
+	if w < 20 || h < 4 {
+		scr.Show()
+		return
+	}
+
+	put(scr, 0, 0, w, styleBold, "Claude sessions")
 	head := fmt.Sprintf("%-8s  %-16s  %6s  %-24s  %s", "id", "date", "size", "project", "title")
-	b.WriteString(underlineStyle.Render(fit(head, w)))
-	b.WriteByte('\n')
-	rows := m.height - 4
-	if rows < 1 {
-		rows = 1
+	put(scr, 0, 1, w, styleHeader, head)
+
+	rows := h - 4
+	if a.cur < a.offset {
+		a.offset = a.cur
 	}
-	if m.cur < m.offset {
-		m.offset = m.cur
+	if a.cur >= a.offset+rows {
+		a.offset = a.cur - rows + 1
 	}
-	if m.cur >= m.offset+rows {
-		m.offset = m.cur - rows + 1
+	if a.offset > 0 && a.offset > len(a.view)-1 {
+		a.offset = max(len(a.view)-1, 0)
 	}
+
 	for i := 0; i < rows; i++ {
-		idx := m.offset + i
-		if idx >= len(m.view) {
+		idx := a.offset + i
+		if idx >= len(a.view) {
 			break
 		}
-		s := m.view[idx]
+		s := a.view[idx]
 		line := fmt.Sprintf("%-8s  %-16s  %6s  %-24s  %s",
 			short(s.uuid), s.mtime.Format("2006-01-02 15:04"), humanSize(s.size), tail(s.project, 24), s.title)
-		line = fit(line, w)
-		if idx == m.cur {
-			line = selStyle.Render(line)
+		if idx == a.cur {
+			end := put(scr, 0, 2+i, w, styleSel, line)
+			fill(scr, end, 2+i, w, styleSel)
+		} else {
+			put(scr, 0, 2+i, w, styleNormal, line)
 		}
-		b.WriteString(line)
-		b.WriteByte('\n')
 	}
-	if len(m.view) == 0 {
-		b.WriteString(dimStyle.Render("no matching sessions"))
-		b.WriteByte('\n')
+	if len(a.view) == 0 {
+		put(scr, 0, 2, w, styleDim, "no matching sessions")
 	}
-	f1 := "j/k move  g/G top/bottom  / filter  a archive  d delete  r resume  R refresh  q quit"
-	f2 := ""
-	switch m.mode {
+
+	put(scr, 0, h-2, w, styleDim, hint)
+	switch a.mode {
 	case modeFilter:
-		f2 = "filter: " + m.input + "_"
+		put(scr, 0, h-1, w, styleNormal, "filter: "+a.input+"_")
 	case modeConfirm:
-		if m.pending != nil {
-			f2 = "delete " + short(m.pending.uuid) + " " + m.pending.title + "? [y/N]"
+		if a.pending != nil {
+			q := fmt.Sprintf("delete %s %s? [y/N]", short(a.pending.uuid), a.pending.title)
+			put(scr, 0, h-1, w, styleBold, q)
 		}
 	default:
-		f2 = m.status
-		if f2 == "" {
-			if m.filter != "" {
-				f2 = "filter: " + m.filter + "  "
+		info := a.status
+		if info == "" {
+			if a.filter != "" {
+				info = "filter: " + a.filter + "  "
 			}
-			if s, ok := m.selected(); ok {
-				f2 += s.uuid + "  " + s.path
+			if s, ok := a.selected(); ok {
+				info += s.uuid + "  " + s.path
 			}
 		}
+		put(scr, 0, h-1, w, styleDim, info)
 	}
-	b.WriteString(dimStyle.Render(fit(f1, w)))
-	b.WriteByte('\n')
-	b.WriteString(dimStyle.Render(fit(f2, w)))
-	return b.String()
+	scr.Show()
 }
 
 func main() {
@@ -461,14 +519,22 @@ func main() {
 	flag.StringVar(&projectFilter, "project", "", "alias of -p")
 	flag.Parse()
 
-	m := newModel(projectFilter)
-	if len(m.full) == 0 {
+	a := &app{project: projectFilter}
+	a.reload()
+	if len(a.full) == 0 {
 		fmt.Fprintf(os.Stderr, "no sessions under %s\n", projectsDir)
 		os.Exit(1)
 	}
-	p := tea.NewProgram(m, tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+
+	scr, err := tcell.NewScreen()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	if err := scr.Init(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer scr.Fini()
+	a.run(scr)
 }

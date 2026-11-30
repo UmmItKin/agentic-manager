@@ -2,7 +2,10 @@
 
 A small terminal UI for the sessions Claude Code stores under
 `~/.claude/projects/` — the same list `/resume` shows, with filtering,
-archiving, deleting and resuming. Written in Go with Bubble Tea.
+archiving, deleting and resuming.
+
+It is one imperative event loop over tcell: draw, poll a key, mutate the
+state, draw again. No UI framework.
 
 ## Build and run
 
@@ -24,7 +27,7 @@ install -m755 claude-session ~/.local/bin/
 | --- | --- |
 | `j` / `k`, arrows | move |
 | `g` / `G` | first / last |
-| `/` | filter by title, project or id (Esc cancels) |
+| `/` | filter by title, project or id (Enter applies, Esc cancels) |
 | `a` | archive: move the session file to `~/.claude/session-archive/<project>/` |
 | `d` | delete the session file (asks first) |
 | `r` | resume: run `claude --resume <session-id>`, then return to the list |

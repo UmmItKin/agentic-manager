@@ -15,15 +15,15 @@ func TestHumanSize(t *testing.T) {
 	}
 }
 
-func TestFit(t *testing.T) {
-	if got := fit("abcdef", 4); got != "abcd" {
-		t.Fatalf("fit ascii = %q", got)
+func TestClip(t *testing.T) {
+	if got := clip("abcdef", 4); got != "abcd" {
+		t.Fatalf("clip ascii = %q", got)
 	}
-	if got := fit("中文ab", 5); got != "中文a" {
-		t.Fatalf("fit cjk = %q", got)
+	if got := clip("中文ab", 5); got != "中文a" {
+		t.Fatalf("clip cjk = %q", got)
 	}
-	if got := fit("abc", 5); got != "abc  " {
-		t.Fatalf("fit pad = %q", got)
+	if got := clip("abc", 10); got != "abc" {
+		t.Fatalf("clip short = %q", got)
 	}
 }
 
