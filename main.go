@@ -16,7 +16,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-const hint = "j/k move  g/G top/bottom  / filter  a archive  d delete  r resume  R refresh  q quit"
+const hint = "j/k move  g/G  enter preview  / filter  a archive  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
@@ -235,7 +235,13 @@ const (
 	modeNormal mode = iota
 	modeFilter
 	modeConfirm
+	modePreview
 )
+
+type previewLine struct {
+	text  string
+	style tcell.Style
+}
 
 var (
 	styleNormal = tcell.StyleDefault
@@ -246,16 +252,19 @@ var (
 )
 
 type app struct {
-	full    []session
-	view    []session
-	cur     int
-	offset  int
-	filter  string
-	input   string
-	mode    mode
-	pending *session
-	status  string
-	project string
+	full     []session
+	view     []session
+	cur      int
+	offset   int
+	filter   string
+	input    string
+	mode     mode
+	pending  *session
+	status   string
+	project  string
+	preview  []previewLine
+	pvOffset int
+	pvRows   int
 }
 
 func (a *app) reload() {
@@ -341,6 +350,9 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modeConfirm:
 		a.confirmKey(ev)
 		return false
+	case modePreview:
+		a.previewKey(ev)
+		return false
 	}
 	return a.normalKey(scr, ev)
 }
@@ -352,6 +364,13 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 		a.move(-1)
 	case tcell.KeyDown:
 		a.move(1)
+	case tcell.KeyEnter:
+		if s, ok := a.selected(); ok {
+			w, _ := scr.Size()
+			a.preview = buildPreview(s, w)
+			a.pvOffset = 0
+			a.mode = modePreview
+		}
 	case tcell.KeyHome:
 		a.cur = 0
 	case tcell.KeyEnd:
@@ -471,11 +490,176 @@ func (a *app) resume(scr tcell.Screen, s session) {
 	a.status = "returned from session"
 }
 
+type message struct {
+	role string
+	text string
+}
+
+// readConversation collects the last limit text messages of a session.
+func readConversation(path string, limit int) []message {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<20)
+	var msgs []message
+	for {
+		line, err := r.ReadString('\n')
+		if line != "" {
+			var o jsonLine
+			if json.Unmarshal([]byte(line), &o) == nil && (o.Type == "user" || o.Type == "assistant") && !o.IsMeta {
+				t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
+				if t != "" && !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
+					role := "you"
+					if o.Type == "assistant" {
+						role = "claude"
+					}
+					msgs = append(msgs, message{role: role, text: t})
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if limit > 0 && len(msgs) > limit {
+		msgs = msgs[len(msgs)-limit:]
+	}
+	return msgs
+}
+
+// wrap breaks text into lines of at most width terminal columns.
+func wrap(text string, width int) []string {
+	if width < 1 {
+		width = 1
+	}
+	var lines []string
+	runes := []rune(text)
+	for len(runes) > 0 {
+		w, i := 0, 0
+		for i < len(runes) {
+			rw := runewidth.RuneWidth(runes[i])
+			if rw < 1 {
+				rw = 1
+			}
+			if w+rw > width {
+				break
+			}
+			w += rw
+			i++
+		}
+		if i == 0 {
+			i = 1
+		}
+		lines = append(lines, string(runes[:i]))
+		runes = runes[i:]
+	}
+	return lines
+}
+
+func buildPreview(s session, width int) []previewLine {
+	w := width - 3
+	if w < 10 {
+		w = 10
+	}
+	out := []previewLine{{fmt.Sprintf("preview  %s  %s", short(s.uuid), s.title), styleBold}}
+	out = append(out, previewLine{})
+	msgs := readConversation(s.path, 200)
+	for _, m := range msgs {
+		out = append(out, previewLine{m.role, styleBold})
+		for _, ln := range wrap(m.text, w) {
+			out = append(out, previewLine{"  " + ln, styleNormal})
+		}
+		out = append(out, previewLine{})
+	}
+	if len(msgs) == 0 {
+		out = append(out, previewLine{"(no messages)", styleDim})
+	}
+	return out
+}
+
+func (a *app) previewKey(ev *tcell.EventKey) {
+	switch ev.Key() {
+	case tcell.KeyEsc, tcell.KeyEnter:
+		a.mode = modeNormal
+	case tcell.KeyUp:
+		a.previewScroll(-1)
+	case tcell.KeyDown:
+		a.previewScroll(1)
+	case tcell.KeyPgUp:
+		a.previewScroll(-10)
+	case tcell.KeyPgDn:
+		a.previewScroll(10)
+	case tcell.KeyHome:
+		a.pvOffset = 0
+	case tcell.KeyEnd:
+		a.pvOffset = len(a.preview)
+		a.clampPreview()
+	case tcell.KeyRune:
+		switch ev.Rune() {
+		case 'q':
+			a.mode = modeNormal
+		case 'j':
+			a.previewScroll(1)
+		case 'k':
+			a.previewScroll(-1)
+		case 'g':
+			a.pvOffset = 0
+		case 'G':
+			a.pvOffset = len(a.preview)
+			a.clampPreview()
+		}
+	}
+}
+
+func (a *app) previewScroll(d int) {
+	a.pvOffset += d
+	a.clampPreview()
+}
+
+// clampPreview keeps the body (everything after the header line) in range.
+func (a *app) clampPreview() {
+	maxOff := len(a.preview) - 1 - a.pvRows
+	if maxOff < 0 {
+		maxOff = 0
+	}
+	if a.pvOffset < 0 {
+		a.pvOffset = 0
+	}
+	if a.pvOffset > maxOff {
+		a.pvOffset = maxOff
+	}
+}
+
+func (a *app) drawPreview(scr tcell.Screen, w, h int) {
+	rows := h - 2
+	a.pvRows = rows
+	a.clampPreview()
+	if len(a.preview) > 0 {
+		put(scr, 0, 0, w, styleBold, a.preview[0].text)
+	}
+	for i := 0; i < rows; i++ {
+		idx := 1 + a.pvOffset + i
+		if idx >= len(a.preview) {
+			break
+		}
+		pl := a.preview[idx]
+		put(scr, 0, 1+i, w, pl.style, pl.text)
+	}
+	put(scr, 0, h-1, w, styleDim, "j/k scroll  g/G top/end  q back")
+	scr.Show()
+}
+
 func (a *app) draw(scr tcell.Screen) {
 	scr.Clear()
 	w, h := scr.Size()
 	if w < 20 || h < 4 {
 		scr.Show()
+		return
+	}
+	if a.mode == modePreview {
+		a.drawPreview(scr, w, h)
 		return
 	}
 
