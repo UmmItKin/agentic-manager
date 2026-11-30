@@ -1037,12 +1037,31 @@ func (a *app) archiveSelected() {
 	a.status = "archived " + short(s.uuid) + " -> " + dest
 }
 
+// resumeDir is the folder claude must start in to find the session: it looks
+// sessions up by its working directory, not by id alone.
+func resumeDir(s session) string {
+	if s.cwd != "" && projectKey(s.cwd) == s.project {
+		return s.cwd
+	}
+	return projectPath(s.project)
+}
+
 func (a *app) resume(scr tcell.Screen, s session) {
+	dir := resumeDir(s)
+	if dir == "" {
+		a.status = "resume failed: cannot tell which folder this project belongs to"
+		return
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		a.status = "resume failed: " + prettyPath(dir) + " does not exist (press m to move the project)"
+		return
+	}
 	if err := scr.Suspend(); err != nil {
 		a.status = "suspend failed: " + err.Error()
 		return
 	}
 	cmd := exec.Command("claude", "--resume", s.uuid)
+	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

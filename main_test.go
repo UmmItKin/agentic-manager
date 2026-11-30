@@ -413,3 +413,25 @@ func TestMoveProject(t *testing.T) {
 		t.Fatal("moved onto an existing project")
 	}
 }
+
+func TestResumeDir(t *testing.T) {
+	dir := t.TempDir()
+	old := projectsDir
+	projectsDir = dir
+	defer func() { projectsDir = old }()
+
+	key := projectKey("/work/proj")
+	if got := resumeDir(session{project: key, cwd: "/work/proj"}); got != "/work/proj" {
+		t.Fatalf("matching cwd: %q", got)
+	}
+	// A transcript that started in a subfolder falls back to the project's own path.
+	os.MkdirAll(filepath.Join(dir, key), 0o755)
+	os.WriteFile(filepath.Join(dir, key, "a.jsonl"),
+		[]byte(`{"type":"user","cwd":"/work/proj","message":{"content":"x"}}`+"\n"), 0o600)
+	if got := resumeDir(session{project: key, cwd: "/work/proj/sub"}); got != "/work/proj" {
+		t.Fatalf("fallback: %q", got)
+	}
+	if got := resumeDir(session{project: "-none"}); got != "" {
+		t.Fatalf("unknown project: %q", got)
+	}
+}
