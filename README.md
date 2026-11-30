@@ -31,7 +31,7 @@ install -m755 claude-session ~/.local/bin/
 | `Enter` | preview the conversation (`j`/`k` scroll, `q` back) |
 | `/` | filter by title, project or id (Enter applies, Esc cancels) |
 | `a` | archive: move the session file to `~/.claude/session-archive/<project>/` |
-| `d` | delete the session file (asks first) |
+| `d` | delete the session file (centered confirm dialog) |
 | `r` | resume: run `claude --resume <session-id>`, then return to the list |
 | `R` | rescan |
 | `q` | quit |

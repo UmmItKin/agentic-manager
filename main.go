@@ -256,6 +256,7 @@ var (
 	colAccent  = tcell.NewHexColor(0xd97757)
 	colRed     = tcell.NewHexColor(0xf7768e)
 	colSelBg   = tcell.NewHexColor(0x292e42)
+	colModalBg = tcell.NewHexColor(0x16161e)
 
 	styleNormal = tcell.StyleDefault.Background(colBg).Foreground(colFg)
 	styleBold   = styleNormal.Bold(true)
@@ -272,6 +273,12 @@ var (
 	styleRed    = styleNormal.Foreground(colRed).Bold(true)
 	styleUser   = styleNormal.Foreground(colCyan).Bold(true)
 	styleClaude = styleNormal.Foreground(colAccent).Bold(true)
+
+	styleModalBg    = tcell.StyleDefault.Background(colModalBg)
+	styleModal      = styleModalBg.Foreground(colFg)
+	styleModalTitle = styleModalBg.Foreground(colRed).Bold(true)
+	styleModalDim   = styleModalBg.Foreground(colComment)
+	styleBorder     = styleModalBg.Foreground(colRed)
 )
 
 type app struct {
@@ -754,11 +761,6 @@ func (a *app) draw(scr tcell.Screen) {
 		x := put(scr, 0, h-1, w, styleDim, "filter: ")
 		x = put(scr, x, h-1, w, styleYellow, a.input)
 		put(scr, x, h-1, w, styleDim, "_")
-	case modeConfirm:
-		if a.pending != nil {
-			q := fmt.Sprintf("delete %s %s? [y/N]", short(a.pending.uuid), a.pending.title)
-			put(scr, 0, h-1, w, styleRed, q)
-		}
 	default:
 		if a.status != "" {
 			put(scr, 0, h-1, w, styleCyan, a.status)
@@ -780,7 +782,79 @@ func (a *app) draw(scr tcell.Screen) {
 			put(scr, x, h-1, w, stylePath, p)
 		}
 	}
+	if a.mode == modeConfirm {
+		a.drawConfirm(scr, w, h)
+	}
 	scr.Show()
+}
+
+// drawConfirm overlays a centered prompt screen over the list.
+func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
+	s := a.pending
+	if s == nil {
+		return
+	}
+	cwd := prettyPath(s.cwd)
+	if cwd == "" {
+		cwd = prettyPath(s.path)
+	}
+	type line struct {
+		text  string
+		style tcell.Style
+	}
+	lines := []line{
+		{"Delete session?", styleModalTitle},
+		{"", styleModal},
+		{short(s.uuid) + "  " + s.title, styleModal},
+		{cwd, styleModal},
+		{prettyPath(s.path), styleModalDim},
+		{"", styleModal},
+		{"y = delete    n / esc = cancel", styleModalDim},
+	}
+	inner := 0
+	for _, ln := range lines {
+		if n := runewidth.StringWidth(ln.text); n > inner {
+			inner = n
+		}
+	}
+	if inner > w-8 {
+		inner = w - 8
+	}
+	if inner < 20 {
+		inner = 20
+	}
+	bw := inner + 4
+	if bw > w {
+		bw = w
+	}
+	bh := len(lines) + 2
+	if w < 24 || h < bh+2 {
+		q := fmt.Sprintf("delete %s %s? [y/N]", short(s.uuid), s.title)
+		put(scr, 0, h-1, w, styleRed, q)
+		return
+	}
+	x0 := (w - bw) / 2
+	y0 := (h - bh) / 2
+	for y := y0; y < y0+bh; y++ {
+		for x := x0; x < x0+bw; x++ {
+			scr.SetContent(x, y, ' ', nil, styleModalBg)
+		}
+	}
+	scr.SetContent(x0, y0, '╭', nil, styleBorder)
+	scr.SetContent(x0+bw-1, y0, '╮', nil, styleBorder)
+	scr.SetContent(x0, y0+bh-1, '╰', nil, styleBorder)
+	scr.SetContent(x0+bw-1, y0+bh-1, '╯', nil, styleBorder)
+	for x := x0 + 1; x < x0+bw-1; x++ {
+		scr.SetContent(x, y0, '─', nil, styleBorder)
+		scr.SetContent(x, y0+bh-1, '─', nil, styleBorder)
+	}
+	for y := y0 + 1; y < y0+bh-1; y++ {
+		scr.SetContent(x0, y, '│', nil, styleBorder)
+		scr.SetContent(x0+bw-1, y, '│', nil, styleBorder)
+	}
+	for i, ln := range lines {
+		put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
+	}
 }
 
 func main() {
