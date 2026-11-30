@@ -362,6 +362,9 @@ func TestMoveProject(t *testing.T) {
 		`{"type":"user","cwd":"/old/projX/old/proj","message":{"content":"d \"cwd\":\"/old/proj\""}}` + "\n"
 	tr := filepath.Join(src, "abc.jsonl")
 	os.WriteFile(tr, []byte(body), 0o640)
+	subDir := filepath.Join(src, "abc", "subagents")
+	os.MkdirAll(subDir, 0o755)
+	os.WriteFile(filepath.Join(subDir, "agent-1.jsonl"), []byte(`{"cwd":"/old/proj/sub dir","isSidechain":true}`+"\n"), 0o600)
 	mt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	os.Chtimes(tr, mt, mt)
 
@@ -380,7 +383,7 @@ func TestMoveProject(t *testing.T) {
 		t.Fatal("moving onto the same path was accepted")
 	}
 	newKey, n, err := moveProject(key, newPath)
-	if err != nil || n != 1 || newKey != projectKey(newPath) {
+	if err != nil || n != 2 || newKey != projectKey(newPath) {
 		t.Fatalf("moveProject = %q, %d, %v", newKey, n, err)
 	}
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
@@ -402,6 +405,9 @@ func TestMoveProject(t *testing.T) {
 	}
 	if st, _ := os.Stat(filepath.Join(dst, "abc.jsonl")); !st.ModTime().Equal(mt) || st.Mode().Perm() != 0o640 {
 		t.Fatalf("mtime/mode not kept: %v %v", st.ModTime(), st.Mode())
+	}
+	if sub, _ := os.ReadFile(filepath.Join(dst, "abc", "subagents", "agent-1.jsonl")); string(sub) != `{"cwd":"/new/place/sub dir","isSidechain":true}`+"\n" {
+		t.Fatalf("subagent transcript: %s", sub)
 	}
 	if p := projectPath(newKey); p != newPath {
 		t.Fatalf("projectPath = %q", p)
@@ -454,7 +460,7 @@ func TestMoveDialogDraws(t *testing.T) {
 	scr.SetSize(100, 30)
 
 	s := session{uuid: "12345678", project: key, cwd: "/work/proj", path: "/p", title: "t"}
-	a := &app{mode: modeMove, pending: &s, input: "/work/elsewhere", full: []session{s}, view: []session{s}}
+	a := &app{mode: modeMove, pending: &s, moveFrom: "/work/proj", input: "/work/elsewhere", full: []session{s}, view: []session{s}}
 	a.draw(scr)
 
 	var screen strings.Builder

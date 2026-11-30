@@ -354,6 +354,7 @@ type app struct {
 	confirm  int
 	status   string
 	project  string
+	moveFrom string
 	preview  []previewLine
 	pvOffset int
 	pvRows   int
@@ -502,6 +503,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 					break
 				}
 				a.pending = &s
+				a.moveFrom = old
 				a.input = prettyPath(old)
 				a.mode = modeMove
 			}
@@ -934,6 +936,8 @@ func moveProject(project, newPath string) (string, int, error) {
 		return newKey, 0, nil
 	}
 	files, _ := filepath.Glob(filepath.Join(dst, "*.jsonl"))
+	subagents, _ := filepath.Glob(filepath.Join(dst, "*", "subagents", "*.jsonl"))
+	files = append(files, subagents...)
 	n, failed := 0, 0
 	for _, f := range files {
 		changed, err := rewriteCwdFile(f, oldPath, newPath)
@@ -990,7 +994,7 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 			count++
 		}
 	}
-	old := prettyPath(projectPath(s.project))
+	old := prettyPath(a.moveFrom)
 	if old == "" {
 		old = "(unknown)"
 	}
@@ -1037,8 +1041,9 @@ func (a *app) archiveSelected() {
 	a.status = "archived " + short(s.uuid) + " -> " + dest
 }
 
-// resumeDir is the folder claude must start in to find the session: it looks
-// sessions up by its working directory, not by id alone.
+// resumeDir is the folder to start claude in. claude finds a session by id
+// from anywhere, but it carries on in the directory it was started in, so
+// starting elsewhere would make the session's tools run in the wrong folder.
 func resumeDir(s session) string {
 	if s.cwd != "" && projectKey(s.cwd) == s.project {
 		return s.cwd
