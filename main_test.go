@@ -27,28 +27,39 @@ func TestClip(t *testing.T) {
 	}
 }
 
-func TestTitleOf(t *testing.T) {
+func TestReadMeta(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")
 
-	os.WriteFile(p, []byte(`{"type":"user","message":{"content":"hello world"}}`+"\n"), 0o644)
-	if got := titleOf(p); got != "hello world" {
-		t.Fatalf("string content = %q", got)
+	os.WriteFile(p, []byte(`{"type":"user","cwd":"/work/proj","message":{"content":"hello world"}}`+"\n"), 0o644)
+	if title, cwd := readMeta(p); title != "hello world" || cwd != "/work/proj" {
+		t.Fatalf("string content = %q, %q", title, cwd)
 	}
 
 	os.WriteFile(p, []byte(`{"type":"user","message":{"content":[{"type":"text","text":"from block"}]}}`+"\n"), 0o644)
-	if got := titleOf(p); got != "from block" {
-		t.Fatalf("block content = %q", got)
+	if title, cwd := readMeta(p); title != "from block" || cwd != "" {
+		t.Fatalf("block content = %q, %q", title, cwd)
 	}
 
 	os.WriteFile(p, []byte(`{"type":"summary","summary":"a summary"}`+"\n"+
-		`{"type":"user","message":{"content":"later"}}`+"\n"), 0o644)
-	if got := titleOf(p); got != "a summary" {
-		t.Fatalf("summary = %q", got)
+		`{"type":"user","cwd":"/work/proj","message":{"content":"later"}}`+"\n"), 0o644)
+	if title, cwd := readMeta(p); title != "a summary" || cwd != "/work/proj" {
+		t.Fatalf("summary = %q, %q", title, cwd)
 	}
 
-	if got := titleOf(filepath.Join(dir, "missing.jsonl")); got != "(no title)" {
-		t.Fatalf("missing = %q", got)
+	if title, cwd := readMeta(filepath.Join(dir, "missing.jsonl")); title != "(no title)" || cwd != "" {
+		t.Fatalf("missing = %q, %q", title, cwd)
+	}
+}
+
+func TestPrettyPath(t *testing.T) {
+	if got := prettyPath("/tmp/x"); got != "/tmp/x" {
+		t.Fatalf("non-home path = %q", got)
+	}
+	if home := homeDir(); home != "" {
+		if got := prettyPath(home + "/Git/x"); got != "~/Git/x" {
+			t.Fatalf("home path = %q", got)
+		}
 	}
 }
 

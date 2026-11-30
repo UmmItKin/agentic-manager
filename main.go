@@ -35,6 +35,7 @@ type session struct {
 	project string
 	path    string
 	uuid    string
+	cwd     string
 	mtime   time.Time
 	size    int64
 	title   string
@@ -45,6 +46,7 @@ type jsonLine struct {
 	Type    string `json:"type"`
 	Summary string `json:"summary"`
 	IsMeta  bool   `json:"isMeta"`
+	Cwd     string `json:"cwd"`
 	Message struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
@@ -71,11 +73,12 @@ func userText(raw json.RawMessage) string {
 	return ""
 }
 
-// First summary line, else the first user message, else "(no title)".
-func titleOf(path string) string {
+// readMeta returns the display title and the session's working directory.
+// Title: first summary line, else the first user message, else "(no title)".
+func readMeta(path string) (title, cwd string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "(no title)"
+		return "(no title)", ""
 	}
 	defer f.Close()
 	r := bufio.NewReaderSize(f, 1<<20)
@@ -84,14 +87,21 @@ func titleOf(path string) string {
 		if line != "" {
 			var o jsonLine
 			if json.Unmarshal([]byte(line), &o) == nil {
-				if o.Type == "summary" && o.Summary != "" {
-					return o.Summary
+				if cwd == "" && o.Cwd != "" {
+					cwd = o.Cwd
 				}
-				if o.Type == "user" && !o.IsMeta {
-					t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
-					if t != "" && !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
-						return t
+				if title == "" {
+					if o.Type == "summary" && o.Summary != "" {
+						title = o.Summary
+					} else if o.Type == "user" && !o.IsMeta {
+						t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
+						if t != "" && !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
+							title = t
+						}
 					}
+				}
+				if title != "" && cwd != "" {
+					break
 				}
 			}
 		}
@@ -99,7 +109,10 @@ func titleOf(path string) string {
 			break
 		}
 	}
-	return "(no title)"
+	if title == "" {
+		title = "(no title)"
+	}
+	return title, cwd
 }
 
 func scan(projectFilter string) []session {
@@ -130,13 +143,15 @@ func scan(projectFilter string) []session {
 			if err != nil {
 				continue
 			}
+			title, cwd := readMeta(path)
 			out = append(out, session{
 				project: name,
 				path:    path,
 				uuid:    strings.TrimSuffix(f.Name(), ".jsonl"),
+				cwd:     cwd,
 				mtime:   info.ModTime(),
 				size:    info.Size(),
-				title:   titleOf(path),
+				title:   title,
 			})
 		}
 	}
@@ -176,6 +191,15 @@ func tail(s string, n int) string {
 		r = r[len(r)-n:]
 	}
 	return string(r)
+}
+
+// prettyPath collapses the home directory to "~".
+func prettyPath(p string) string {
+	home := homeDir()
+	if home != "" && strings.HasPrefix(p, home) {
+		return "~" + p[len(home):]
+	}
+	return p
 }
 
 // Truncate to a terminal width, counting CJK runes as two columns.
@@ -476,8 +500,12 @@ func (a *app) draw(scr tcell.Screen) {
 			break
 		}
 		s := a.view[idx]
+		proj := prettyPath(s.cwd)
+		if proj == "" {
+			proj = s.project
+		}
 		line := fmt.Sprintf("%-8s  %-16s  %6s  %-24s  %s",
-			short(s.uuid), s.mtime.Format("2006-01-02 15:04"), humanSize(s.size), tail(s.project, 24), s.title)
+			short(s.uuid), s.mtime.Format("2006-01-02 15:04"), humanSize(s.size), tail(proj, 24), s.title)
 		if idx == a.cur {
 			end := put(scr, 0, 2+i, w, styleSel, line)
 			fill(scr, end, 2+i, w, styleSel)
@@ -505,7 +533,12 @@ func (a *app) draw(scr tcell.Screen) {
 				info = "filter: " + a.filter + "  "
 			}
 			if s, ok := a.selected(); ok {
-				info += s.uuid + "  " + s.path
+				info += s.uuid + "  "
+				if s.cwd != "" {
+					info += prettyPath(s.cwd)
+				} else {
+					info += prettyPath(s.path)
+				}
 			}
 		}
 		put(scr, 0, h-1, w, styleDim, info)
