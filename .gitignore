@@ -1,1 +1,13 @@
+# build output
 /claude-session
+/dist/
+
+# test and coverage output
+*.test
+*.out
+coverage.*
+
+# editor and OS files
+.vscode/
+.idea/
+.DS_Store
