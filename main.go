@@ -198,16 +198,40 @@ func humanSize(n int64) string {
 	return fmt.Sprintf("%.0fK", float64(n)/1024)
 }
 
+// sidecarDir is <uuid>/, where Claude Code keeps a session's tool results,
+// subagent logs and custom title. It returns "" when the session has none.
+func sidecarDir(s session) string {
+	dir := strings.TrimSuffix(s.path, ".jsonl")
+	if filepath.Base(dir) != s.uuid {
+		return ""
+	}
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return ""
+	}
+	return dir
+}
+
+// archiveSession moves the transcript and its <uuid>/ folder into the archive.
 func archiveSession(s session) (string, error) {
 	dir := filepath.Join(archiveDir, s.project)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	dest := filepath.Join(dir, filepath.Base(s.path))
+	dest, suffix := filepath.Join(dir, filepath.Base(s.path)), ""
 	if _, err := os.Stat(dest); err == nil {
-		dest += fmt.Sprintf(".%d", time.Now().Unix())
+		suffix = fmt.Sprintf(".%d", time.Now().Unix())
+		dest += suffix
 	}
-	return dest, os.Rename(s.path, dest)
+	side := sidecarDir(s)
+	if err := os.Rename(s.path, dest); err != nil {
+		return "", err
+	}
+	if side != "" {
+		if err := os.Rename(side, filepath.Join(dir, s.uuid+suffix)); err != nil {
+			return dest, fmt.Errorf("transcript archived, its folder was not: %w", err)
+		}
+	}
+	return dest, nil
 }
 
 func short(uuid string) string {
@@ -584,9 +608,13 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 }
 
 func (a *app) deleteSession(s session) {
+	side := sidecarDir(s)
 	if err := os.Remove(s.path); err != nil {
 		a.status = "delete failed: " + err.Error()
 		return
+	}
+	if side != "" {
+		os.RemoveAll(side)
 	}
 	a.remove(s)
 	a.status = "deleted " + short(s.uuid)

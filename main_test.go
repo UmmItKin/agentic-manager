@@ -117,10 +117,14 @@ func TestArchiveSession(t *testing.T) {
 	defer func() { archiveDir = old }()
 
 	src := filepath.Join(dir, "proj", "s.jsonl")
-	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+	side := filepath.Join(dir, "proj", "s")
+	if err := os.MkdirAll(side, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(src, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(side, "custom-title.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s := session{project: "proj", path: src, uuid: "s"}
@@ -131,8 +135,41 @@ func TestArchiveSession(t *testing.T) {
 	if _, err := os.Stat(dest); err != nil {
 		t.Fatalf("archived file missing: %v", err)
 	}
-	if _, err := os.Stat(src); !os.IsNotExist(err) {
-		t.Fatal("source still exists")
+	if _, err := os.Stat(filepath.Join(archiveDir, "proj", "s", "custom-title.json")); err != nil {
+		t.Fatalf("archived folder missing: %v", err)
+	}
+	for _, p := range []string{src, side} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists", p)
+		}
+	}
+}
+
+func TestDeleteSessionRemovesFolder(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "s.jsonl")
+	side := filepath.Join(dir, "s")
+	os.MkdirAll(filepath.Join(side, "tool-results"), 0o755)
+	os.WriteFile(src, []byte("{}\n"), 0o644)
+	other := filepath.Join(dir, "other")
+	os.MkdirAll(other, 0o755)
+
+	s := session{path: src, uuid: "s"}
+	a := &app{full: []session{s}}
+	a.applyFilter()
+	a.deleteSession(s)
+	for _, p := range []string{src, side} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists", p)
+		}
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("delete removed an unrelated folder")
+	}
+	// A uuid that does not match the file name never touches a folder.
+	os.WriteFile(src, []byte("{}\n"), 0o644)
+	if sidecarDir(session{path: src, uuid: "other"}) != "" {
+		t.Fatal("sidecarDir accepted a mismatched uuid")
 	}
 }
 
