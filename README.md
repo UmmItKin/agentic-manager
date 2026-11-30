@@ -1,48 +1,76 @@
 # claude-session-manager
 
-A small terminal UI for the sessions Claude Code stores under
-`~/.claude/projects/` — the same list `/resume` shows, with filtering,
-archiving, deleting, previewing and resuming.
+A terminal UI to browse, preview, rename, move and clean up your [Claude Code](https://claude.com/claude-code) sessions.
 
-It is one imperative event loop over tcell: draw, poll a key, mutate the
-state, draw again. No UI framework. The colours are a Tokyo Night dark
-palette with a Claude-style terracotta accent.
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
+![TUI](https://img.shields.io/badge/TUI-tcell-7aa2f7)
+![Platform](https://img.shields.io/badge/platform-Linux-1a1b26)
+![Theme](https://img.shields.io/badge/theme-Tokyo%20Night-d97757)
 
-## Build and run
+It reads the same transcripts `/resume` lists (`~/.claude/projects/`), in one list across every project.
+
+## Features
+
+- **Browse** every session with id, date, size, project path and title
+- **Preview** the conversation without opening Claude
+- **Filter** by title, project or id
+- **Rename** a session the way `/rename` does
+- **Move** a project to a new folder path, with Tab completion
+- **Archive** or **delete** sessions, with their tool results and subagent logs
+- **Resume** a session from its own project folder
+
+## Install
 
 ```sh
-go build -o claude-session .
-./claude-session             # every project
-./claude-session -p <name>   # only project folders whose name matches
+git clone <this repo> && cd claude-session-manager
+just install        # builds and copies claude-session to ~/.local/bin
 ```
 
-Install it on `PATH`:
+Without [just](https://github.com/casey/just):
 
 ```sh
-install -m755 claude-session ~/.local/bin/
+go build -o claude-session . && install -m755 claude-session ~/.local/bin/
 ```
 
-## Keys
+## Usage
+
+```sh
+claude-session              # every project
+claude-session -p <name>    # only projects whose folder name contains <name>
+```
 
 | Key | Action |
 | --- | --- |
-| `j` / `k`, arrows | move |
-| `g` / `G` | first / last |
-| `Enter` | preview the conversation (`j`/`k` scroll, `q` back) |
-| `/` | filter by title, project or id (Enter applies, Esc cancels) |
-| `n` | rename: edit the title (same records as `/rename`; refused while the session is running) |
-| `m` | move: re-point the selected session's whole project to another folder path. The project folder under `~/.claude/projects/` is renamed to the new path's name (memory goes with it) and the `cwd` paths in its transcripts are rewritten. `Tab` completes the folder path. The repo folder itself is not moved. Refused while a session in the project is running |
-| `a` | archive: move the session file to `~/.claude/session-archive/<project>/` |
-| `d` | delete the session file (menu: `↑`/`↓` select, `Enter` confirm, `Esc` cancel) |
-| `r` | resume: run `claude --resume <session-id>`, then return to the list |
+| `j` `k` `↑` `↓` | move |
+| `g` `G` | first / last |
+| `Enter` | preview the conversation |
+| `/` | filter |
+| `n` | rename |
+| `m` | move the project to another path |
+| `a` | archive |
+| `d` | delete (asks first) |
+| `r` | resume in Claude |
 | `R` | rescan |
 | `q` | quit |
 
-Archiving is reversible: move the file back into
-`~/.claude/projects/<project>/`. Deleting is not.
+## How it works
 
-## Tests
+| Action | What changes on disk |
+| --- | --- |
+| Rename | Appends `custom-title` and `agent-name` records to the transcript and writes `<id>/custom-title.json`. The file's modification time is kept. |
+| Move | Renames the project folder under `~/.claude/projects/` to the new path's key, so memory comes along, and rewrites the `cwd` paths in its transcripts. Nothing else in a transcript is touched. Your repo folder is not moved. |
+| Archive | Moves the transcript and its `<id>/` folder to `~/.claude/session-archive/<project>/`. Move them back to undo. |
+| Delete | Removes the transcript and its `<id>/` folder. Not reversible. |
+
+Rename and move are refused while a Claude process is running in that session or project, because a running Claude would overwrite the change or interleave its own writes.
+
+A move onto a path that already has a project is refused rather than merged.
+
+## Development
 
 ```sh
-go test ./...
+just check    # gofmt, vet, test, build
+just run      # build and open the TUI
 ```
+
+The UI is a single imperative event loop over [tcell](https://github.com/gdamore/tcell): draw, poll a key, update state, draw again.
