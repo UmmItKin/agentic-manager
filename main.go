@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -19,7 +20,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  d delete  r resume  R refresh  q quit"
+const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  m move  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
@@ -268,6 +269,7 @@ const (
 	modeConfirm
 	modePreview
 	modeRename
+	modeMove
 )
 
 type previewLine struct {
@@ -422,6 +424,9 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modeRename:
 		a.renameKey(ev)
 		return false
+	case modeMove:
+		a.moveKey(ev)
+		return false
 	}
 	return a.normalKey(scr, ev)
 }
@@ -465,6 +470,17 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 			a.input = ""
 		case 'a':
 			a.archiveSelected()
+		case 'm':
+			if s, ok := a.selected(); ok {
+				old := projectPath(s.project)
+				if projectRunning(s.project, old) {
+					a.status = errProjectRunning.Error()
+					break
+				}
+				a.pending = &s
+				a.input = prettyPath(old)
+				a.mode = modeMove
+			}
 		case 'n':
 			if s, ok := a.selected(); ok {
 				if isRunning(s.uuid) {
@@ -581,23 +597,35 @@ var errRunning = errors.New("session is running; rename it inside Claude with /r
 type liveSession struct {
 	PID       int    `json:"pid"`
 	SessionID string `json:"sessionId"`
+	Cwd       string `json:"cwd"`
 }
 
-// isRunning reports whether a live Claude Code process owns the session. A
-// running Claude keeps its title in memory and writes it back on exit, so
-// touching its transcript would be undone or interleave with its writes.
-func isRunning(uuid string) bool {
+// liveSessions lists the Claude Code processes registered under ~/.claude/sessions.
+func liveSessions() []liveSession {
 	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
+	var out []liveSession
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
 		var li liveSession
-		if json.Unmarshal(b, &li) != nil || li.SessionID != uuid || li.PID <= 0 {
+		if json.Unmarshal(b, &li) != nil || li.SessionID == "" || li.PID <= 0 {
 			continue
 		}
 		if err := syscall.Kill(li.PID, 0); err == nil || err == syscall.EPERM {
+			out = append(out, li)
+		}
+	}
+	return out
+}
+
+// isRunning reports whether a live Claude Code process owns the session. A
+// running Claude keeps its title in memory and writes it back on exit, so
+// touching its transcript would be undone or interleave with its writes.
+func isRunning(uuid string) bool {
+	for _, li := range liveSessions() {
+		if li.SessionID == uuid {
 			return true
 		}
 	}
@@ -680,18 +708,40 @@ func (a *app) setTitle(s session, title string) {
 	a.applyFilter()
 }
 
+// editInput applies one key to the one-line text field in a.input and
+// reports whether the key accepted or cancelled the edit.
+func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
+	switch ev.Key() {
+	case tcell.KeyEnter:
+		return true, false
+	case tcell.KeyEsc:
+		return false, true
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		r := []rune(a.input)
+		if len(r) > 0 {
+			a.input = string(r[:len(r)-1])
+		}
+	case tcell.KeyCtrlU:
+		a.input = ""
+	case tcell.KeyRune:
+		a.input += string(ev.Rune())
+	}
+	return false, false
+}
+
 func (a *app) renameKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
 		a.mode = modeNormal
 		return
 	}
-	switch ev.Key() {
-	case tcell.KeyEsc:
+	accept, cancel := a.editInput(ev)
+	switch {
+	case cancel:
 		a.pending = nil
 		a.mode = modeNormal
 		a.status = "cancelled"
-	case tcell.KeyEnter:
+	case accept:
 		a.pending = nil
 		a.mode = modeNormal
 		title := strings.Join(strings.Fields(a.input), " ")
@@ -705,18 +755,246 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 		}
 		a.setTitle(*s, title)
 		a.status = "renamed " + short(s.uuid)
-	case tcell.KeyBackspace, tcell.KeyBackspace2:
-		r := []rune(a.input)
-		if len(r) > 0 {
-			a.input = string(r[:len(r)-1])
-		}
-	case tcell.KeyCtrlU:
-		a.input = ""
-	case tcell.KeyRune:
-		a.input += string(ev.Rune())
 	}
 }
 
+var errProjectRunning = errors.New("a session in this project is running; close Claude first")
+
+// projectKey is how Claude Code names a project folder: every character that
+// is not an ASCII letter or digit becomes "-".
+var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+func projectKey(path string) string { return nonAlnum.ReplaceAllString(path, "-") }
+
+// expandPath turns "~/x" or a relative path into a clean absolute path.
+func expandPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		p = filepath.Join(homeDir(), p[1:])
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	return filepath.Clean(p)
+}
+
+// projectPath returns the folder a project was created for: the first
+// working directory in its transcripts whose key is the project's folder name.
+func projectPath(project string) string {
+	files, _ := filepath.Glob(filepath.Join(projectsDir, project, "*.jsonl"))
+	for _, f := range files {
+		if _, cwd := readMeta(f); cwd != "" && projectKey(cwd) == project {
+			return cwd
+		}
+	}
+	return ""
+}
+
+// projectRunning reports whether a live Claude Code process works in the project.
+func projectRunning(project, path string) bool {
+	live := liveSessions()
+	if len(live) == 0 {
+		return false
+	}
+	files, _ := filepath.Glob(filepath.Join(projectsDir, project, "*.jsonl"))
+	own := map[string]bool{}
+	for _, f := range files {
+		own[strings.TrimSuffix(filepath.Base(f), ".jsonl")] = true
+	}
+	for _, li := range live {
+		if own[li.SessionID] || (path != "" && (li.Cwd == path || strings.HasPrefix(li.Cwd, path+"/"))) {
+			return true
+		}
+	}
+	return false
+}
+
+func jsonEscape(s string) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.Encode(s)
+	b := bytes.TrimSpace(buf.Bytes())
+	return b[1 : len(b)-1]
+}
+
+// replaceCwd rewrites "cwd" values that equal from or lie under it. It works
+// on the raw bytes so every other byte of the transcript stays as it was, and
+// it matches only real keys: a copy quoted inside a tool result has backslashes.
+func replaceCwd(data []byte, from, to string) ([]byte, bool) {
+	prefix := append([]byte(`"cwd":"`), jsonEscape(from)...)
+	repl := append([]byte(`"cwd":"`), jsonEscape(to)...)
+	var out []byte
+	changed := false
+	rest := data
+	for {
+		i := bytes.Index(rest, prefix)
+		if i < 0 {
+			break
+		}
+		end := i + len(prefix)
+		out = append(out, rest[:i]...)
+		if end < len(rest) && (rest[end] == '"' || rest[end] == '/') {
+			out = append(out, repl...)
+			changed = true
+		} else {
+			out = append(out, prefix...)
+		}
+		rest = rest[end:]
+	}
+	if !changed {
+		return data, false
+	}
+	return append(out, rest...), true
+}
+
+// rewriteCwdFile applies replaceCwd to one transcript through a temp file in
+// the same folder, keeping its mode and modification time.
+func rewriteCwdFile(path, from, to string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	out, changed := replaceCwd(data, from, to)
+	if !changed {
+		return false, nil
+	}
+	tmp := path + ".mv.tmp"
+	if err := os.WriteFile(tmp, out, info.Mode().Perm()); err != nil {
+		return false, err
+	}
+	os.Chtimes(tmp, info.ModTime(), info.ModTime())
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return false, err
+	}
+	return true, nil
+}
+
+// moveProject re-points a project at newPath, as if the folder had always been
+// opened from there: the project folder is renamed to the new key (memory and
+// per-session folders go with it) and the "cwd" paths in its transcripts are
+// rewritten. Nothing outside ~/.claude/projects is touched, and the repo
+// folder itself is not moved. It returns the new folder name and the number of
+// transcripts rewritten.
+func moveProject(project, newPath string) (string, int, error) {
+	newPath = expandPath(newPath)
+	if newPath == "" || newPath == "/" {
+		return "", 0, errors.New("empty path")
+	}
+	newKey := projectKey(newPath)
+	if newKey == project {
+		return "", 0, errors.New("that is the project's current path")
+	}
+	oldPath := projectPath(project)
+	if projectRunning(project, oldPath) {
+		return "", 0, errProjectRunning
+	}
+	src := filepath.Join(projectsDir, project)
+	dst := filepath.Join(projectsDir, newKey)
+	if _, err := os.Lstat(dst); err == nil {
+		return "", 0, errors.New("a project for that path already exists")
+	}
+	if err := os.Rename(src, dst); err != nil {
+		return "", 0, err
+	}
+	if oldPath == "" {
+		return newKey, 0, nil
+	}
+	files, _ := filepath.Glob(filepath.Join(dst, "*.jsonl"))
+	n, failed := 0, 0
+	for _, f := range files {
+		changed, err := rewriteCwdFile(f, oldPath, newPath)
+		if err != nil {
+			failed++
+		} else if changed {
+			n++
+		}
+	}
+	if failed > 0 {
+		return newKey, n, fmt.Errorf("moved, but %d transcripts could not be rewritten", failed)
+	}
+	return newKey, n, nil
+}
+
+func (a *app) moveKey(ev *tcell.EventKey) {
+	s := a.pending
+	if s == nil {
+		a.mode = modeNormal
+		return
+	}
+	accept, cancel := a.editInput(ev)
+	switch {
+	case cancel:
+		a.pending = nil
+		a.mode = modeNormal
+		a.status = "cancelled"
+	case accept:
+		a.pending = nil
+		a.mode = modeNormal
+		if strings.TrimSpace(a.input) == "" {
+			a.status = "cancelled"
+			return
+		}
+		newKey, n, err := moveProject(s.project, a.input)
+		a.reload()
+		if err != nil {
+			a.status = "move failed: " + err.Error()
+			return
+		}
+		a.status = fmt.Sprintf("moved to %s (%d transcripts updated)", newKey, n)
+	}
+}
+
+// drawMove overlays the move-project prompt with the new folder name as a preview.
+func (a *app) drawMove(scr tcell.Screen, w, h int) {
+	s := a.pending
+	if s == nil {
+		return
+	}
+	count := 0
+	for _, x := range a.full {
+		if x.project == s.project {
+			count++
+		}
+	}
+	old := prettyPath(projectPath(s.project))
+	if old == "" {
+		old = "(unknown)"
+	}
+	avail := min(w-8, 56) - 8
+	if avail < 8 {
+		avail = 8
+	}
+	np := expandPath(a.input)
+	hint, hintStyle := "-> "+projectKey(np), styleModalDim
+	if strings.TrimSpace(a.input) == "" {
+		hint = ""
+	} else if projectKey(np) == s.project {
+		hint, hintStyle = "same as the current path", styleModalWarn
+	} else if _, err := os.Lstat(filepath.Join(projectsDir, projectKey(np))); err == nil {
+		hint, hintStyle = "a project for that path already exists", styleModalWarn
+	} else if _, err := os.Stat(np); err != nil {
+		hint, hintStyle = "folder does not exist yet; "+hint, styleModalWarn
+	}
+	lines := []dlgLine{
+		{"Move project", styleModalAccent, false},
+		{"", styleModal, false},
+		{fmt.Sprintf("%d sessions  %s", count, s.project), styleModalDim, false},
+		{"from  " + old, styleModal, false},
+		{"to    > " + tailWidth(a.input, avail) + "_", styleModal, false},
+		{"      " + hint, hintStyle, false},
+		{"", styleModal, false},
+		{"[Enter] Move    [Esc] Cancel", styleModalDim, false},
+	}
+	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
+		put(scr, 0, h-1, w, styleCyan, "move to: "+tailWidth(a.input, w-11)+"_")
+	}
+}
 func (a *app) archiveSelected() {
 	s, ok := a.selected()
 	if !ok {
@@ -1021,6 +1299,8 @@ func (a *app) draw(scr tcell.Screen) {
 		a.drawConfirm(scr, w, h)
 	case modeRename:
 		a.drawRename(scr, w, h)
+	case modeMove:
+		a.drawMove(scr, w, h)
 	}
 	scr.Show()
 }
@@ -1046,6 +1326,7 @@ type dlgLine struct {
 var (
 	styleModalAccent  = styleModalBg.Foreground(colAccent).Bold(true)
 	styleBorderAccent = styleModalBg.Foreground(colAccent)
+	styleModalWarn    = styleModalBg.Foreground(colYellow)
 )
 
 // drawDialog dims the screen and draws a centered, bordered box. It reports
