@@ -278,6 +278,7 @@ var (
 	styleModal      = styleModalBg.Foreground(colFg)
 	styleModalTitle = styleModalBg.Foreground(colRed).Bold(true)
 	styleModalDim   = styleModalBg.Foreground(colComment)
+	styleModalSel   = tcell.StyleDefault.Background(colSelBg).Foreground(colFg)
 	styleBorder     = styleModalBg.Foreground(colRed)
 )
 
@@ -290,6 +291,7 @@ type app struct {
 	input    string
 	mode     mode
 	pending  *session
+	confirm  int
 	status   string
 	project  string
 	preview  []previewLine
@@ -429,6 +431,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 		case 'd':
 			if s, ok := a.selected(); ok {
 				a.pending = &s
+				a.confirm = 0
 				a.mode = modeConfirm
 			}
 		case 'r':
@@ -466,21 +469,61 @@ func (a *app) filterKey(ev *tcell.EventKey) {
 
 func (a *app) confirmKey(ev *tcell.EventKey) {
 	s := a.pending
-	a.pending = nil
-	a.mode = modeNormal
 	if s == nil {
+		a.mode = modeNormal
 		return
 	}
-	if ev.Key() == tcell.KeyRune && (ev.Rune() == 'y' || ev.Rune() == 'Y') {
-		if err := os.Remove(s.path); err != nil {
-			a.status = "delete failed: " + err.Error()
-			return
+	cancel := func() {
+		a.pending = nil
+		a.mode = modeNormal
+		a.status = "cancelled"
+	}
+	switch ev.Key() {
+	case tcell.KeyEsc:
+		cancel()
+	case tcell.KeyEnter:
+		a.pending = nil
+		a.mode = modeNormal
+		if a.confirm == 0 {
+			a.deleteSession(*s)
+		} else {
+			a.status = "cancelled"
 		}
-		a.remove(*s)
-		a.status = "deleted " + short(s.uuid)
+	case tcell.KeyUp:
+		if a.confirm > 0 {
+			a.confirm--
+		}
+	case tcell.KeyDown:
+		if a.confirm < 1 {
+			a.confirm++
+		}
+	case tcell.KeyRune:
+		switch ev.Rune() {
+		case 'k':
+			if a.confirm > 0 {
+				a.confirm--
+			}
+		case 'j':
+			if a.confirm < 1 {
+				a.confirm++
+			}
+		case 'y', 'Y':
+			a.pending = nil
+			a.mode = modeNormal
+			a.deleteSession(*s)
+		case 'n', 'N', 'q':
+			cancel()
+		}
+	}
+}
+
+func (a *app) deleteSession(s session) {
+	if err := os.Remove(s.path); err != nil {
+		a.status = "delete failed: " + err.Error()
 		return
 	}
-	a.status = "cancelled"
+	a.remove(s)
+	a.status = "deleted " + short(s.uuid)
 }
 
 func (a *app) archiveSelected() {
@@ -799,18 +842,29 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		cwd = prettyPath(s.path)
 	}
 	type line struct {
-		text  string
-		style tcell.Style
+		text     string
+		style    tcell.Style
+		selected bool
 	}
 	lines := []line{
-		{"Delete session?", styleModalTitle},
-		{"", styleModal},
-		{short(s.uuid) + "  " + s.title, styleModal},
-		{cwd, styleModal},
-		{prettyPath(s.path), styleModalDim},
-		{"", styleModal},
-		{"y = delete    n / esc = cancel", styleModalDim},
+		{"Delete session?", styleModalTitle, false},
+		{"", styleModal, false},
+		{short(s.uuid) + "  " + s.title, styleModal, false},
+		{cwd, styleModal, false},
+		{prettyPath(s.path), styleModalDim, false},
+		{"", styleModal, false},
 	}
+	for i, opt := range []string{"Delete", "Cancel"} {
+		mark, st := "  ", styleModal
+		if i == a.confirm {
+			mark, st = "> ", styleModalSel
+		}
+		lines = append(lines, line{mark + opt, st, i == a.confirm})
+	}
+	lines = append(lines,
+		line{"", styleModal, false},
+		line{"[↑/↓] Select    [Enter] Confirm    [Esc] Cancel", styleModalDim, false},
+	)
 	inner := 0
 	for _, ln := range lines {
 		if n := runewidth.StringWidth(ln.text); n > inner {
@@ -853,7 +907,10 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		scr.SetContent(x0+bw-1, y, '│', nil, styleBorder)
 	}
 	for i, ln := range lines {
-		put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
+		end := put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
+		if ln.selected {
+			fill(scr, end, y0+1+i, x0+bw-1, ln.style)
+		}
 	}
 }
 
