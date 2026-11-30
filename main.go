@@ -243,12 +243,35 @@ type previewLine struct {
 	style tcell.Style
 }
 
+// Tokyo Night dark palette with a Claude-style terracotta accent.
 var (
-	styleNormal = tcell.StyleDefault
-	styleBold   = tcell.StyleDefault.Bold(true)
-	styleDim    = tcell.StyleDefault.Dim(true)
-	styleSel    = tcell.StyleDefault.Reverse(true)
-	styleHeader = tcell.StyleDefault.Underline(true)
+	colBg      = tcell.NewHexColor(0x1a1b26)
+	colFg      = tcell.NewHexColor(0xc0caf5)
+	colComment = tcell.NewHexColor(0x565f89)
+	colBlue    = tcell.NewHexColor(0x7aa2f7)
+	colCyan    = tcell.NewHexColor(0x7dcfff)
+	colGreen   = tcell.NewHexColor(0x9ece6a)
+	colYellow  = tcell.NewHexColor(0xe0af68)
+	colPurple  = tcell.NewHexColor(0xbb9af7)
+	colAccent  = tcell.NewHexColor(0xd97757)
+	colRed     = tcell.NewHexColor(0xf7768e)
+	colSelBg   = tcell.NewHexColor(0x292e42)
+
+	styleNormal = tcell.StyleDefault.Background(colBg).Foreground(colFg)
+	styleBold   = styleNormal.Bold(true)
+	styleDim    = styleNormal.Foreground(colComment)
+	styleHeader = styleNormal.Foreground(colComment)
+	styleTitle  = styleNormal.Foreground(colAccent).Bold(true)
+	styleID     = styleNormal.Foreground(colBlue)
+	styleDate   = styleNormal.Foreground(colYellow)
+	styleYellow = styleNormal.Foreground(colYellow)
+	styleSize   = styleNormal.Foreground(colGreen)
+	stylePath   = styleNormal.Foreground(colPurple)
+	styleAccent = styleNormal.Foreground(colAccent)
+	styleCyan   = styleNormal.Foreground(colCyan)
+	styleRed    = styleNormal.Foreground(colRed).Bold(true)
+	styleUser   = styleNormal.Foreground(colCyan).Bold(true)
+	styleClaude = styleNormal.Foreground(colAccent).Bold(true)
 )
 
 type app struct {
@@ -563,15 +586,19 @@ func buildPreview(s session, width int) []previewLine {
 	if w < 10 {
 		w = 10
 	}
-	out := []previewLine{{fmt.Sprintf("preview  %s  %s", short(s.uuid), s.title), styleBold}}
-	out = append(out, previewLine{})
+	out := []previewLine{{fmt.Sprintf("✳ preview  %s  %s", short(s.uuid), s.title), styleTitle}}
+	out = append(out, previewLine{"", styleNormal})
 	msgs := readConversation(s.path, 200)
 	for _, m := range msgs {
-		out = append(out, previewLine{m.role, styleBold})
+		roleStyle := styleClaude
+		if m.role == "you" {
+			roleStyle = styleUser
+		}
+		out = append(out, previewLine{m.role, roleStyle})
 		for _, ln := range wrap(m.text, w) {
 			out = append(out, previewLine{"  " + ln, styleNormal})
 		}
-		out = append(out, previewLine{})
+		out = append(out, previewLine{"", styleNormal})
 	}
 	if len(msgs) == 0 {
 		out = append(out, previewLine{"(no messages)", styleDim})
@@ -637,7 +664,7 @@ func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	a.pvRows = rows
 	a.clampPreview()
 	if len(a.preview) > 0 {
-		put(scr, 0, 0, w, styleBold, a.preview[0].text)
+		put(scr, 0, 0, w, styleTitle, a.preview[0].text)
 	}
 	for i := 0; i < rows; i++ {
 		idx := 1 + a.pvOffset + i
@@ -649,6 +676,38 @@ func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	}
 	put(scr, 0, h-1, w, styleDim, "j/k scroll  g/G top/end  q back")
 	scr.Show()
+}
+
+// drawRow paints one session line, column by column, in the Tokyo Night palette.
+func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
+	bg := func(st tcell.Style) tcell.Style {
+		if selected {
+			return st.Background(colSelBg)
+		}
+		return st
+	}
+	proj := prettyPath(s.cwd)
+	if proj == "" {
+		proj = s.project
+	}
+	mark, markStyle := "  ", styleDim
+	if selected {
+		mark, markStyle = "❯ ", styleAccent
+	}
+	x := 0
+	x = put(scr, x, y, w, bg(markStyle), mark)
+	x = put(scr, x, y, w, bg(styleID), fmt.Sprintf("%-8s", short(s.uuid)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleDate), fmt.Sprintf("%-16s", s.mtime.Format("2006-01-02 15:04")))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleSize), fmt.Sprintf("%6s", humanSize(s.size)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(stylePath), fmt.Sprintf("%-24s", tail(proj, 24)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleNormal), s.title)
+	if selected {
+		fill(scr, x, y, w, styleNormal.Background(colSelBg))
+	}
 }
 
 func (a *app) draw(scr tcell.Screen) {
@@ -663,8 +722,8 @@ func (a *app) draw(scr tcell.Screen) {
 		return
 	}
 
-	put(scr, 0, 0, w, styleBold, "Claude sessions")
-	head := fmt.Sprintf("%-8s  %-16s  %6s  %-24s  %s", "id", "date", "size", "project", "title")
+	put(scr, 0, 0, w, styleTitle, "✳ Claude sessions")
+	head := fmt.Sprintf("  %-8s  %-16s  %6s  %-24s  %s", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
 	rows := h - 4
@@ -683,19 +742,7 @@ func (a *app) draw(scr tcell.Screen) {
 		if idx >= len(a.view) {
 			break
 		}
-		s := a.view[idx]
-		proj := prettyPath(s.cwd)
-		if proj == "" {
-			proj = s.project
-		}
-		line := fmt.Sprintf("%-8s  %-16s  %6s  %-24s  %s",
-			short(s.uuid), s.mtime.Format("2006-01-02 15:04"), humanSize(s.size), tail(proj, 24), s.title)
-		if idx == a.cur {
-			end := put(scr, 0, 2+i, w, styleSel, line)
-			fill(scr, end, 2+i, w, styleSel)
-		} else {
-			put(scr, 0, 2+i, w, styleNormal, line)
-		}
+		a.drawRow(scr, 2+i, w, a.view[idx], idx == a.cur)
 	}
 	if len(a.view) == 0 {
 		put(scr, 0, 2, w, styleDim, "no matching sessions")
@@ -704,28 +751,34 @@ func (a *app) draw(scr tcell.Screen) {
 	put(scr, 0, h-2, w, styleDim, hint)
 	switch a.mode {
 	case modeFilter:
-		put(scr, 0, h-1, w, styleNormal, "filter: "+a.input+"_")
+		x := put(scr, 0, h-1, w, styleDim, "filter: ")
+		x = put(scr, x, h-1, w, styleYellow, a.input)
+		put(scr, x, h-1, w, styleDim, "_")
 	case modeConfirm:
 		if a.pending != nil {
 			q := fmt.Sprintf("delete %s %s? [y/N]", short(a.pending.uuid), a.pending.title)
-			put(scr, 0, h-1, w, styleBold, q)
+			put(scr, 0, h-1, w, styleRed, q)
 		}
 	default:
-		info := a.status
-		if info == "" {
-			if a.filter != "" {
-				info = "filter: " + a.filter + "  "
-			}
-			if s, ok := a.selected(); ok {
-				info += s.uuid + "  "
-				if s.cwd != "" {
-					info += prettyPath(s.cwd)
-				} else {
-					info += prettyPath(s.path)
-				}
-			}
+		if a.status != "" {
+			put(scr, 0, h-1, w, styleCyan, a.status)
+			break
 		}
-		put(scr, 0, h-1, w, styleDim, info)
+		x := 0
+		if a.filter != "" {
+			x = put(scr, x, h-1, w, styleDim, "filter: ")
+			x = put(scr, x, h-1, w, styleYellow, a.filter)
+			x = put(scr, x, h-1, w, styleDim, "  ")
+		}
+		if s, ok := a.selected(); ok {
+			x = put(scr, x, h-1, w, styleID, s.uuid)
+			x = put(scr, x, h-1, w, styleDim, "  ")
+			p := prettyPath(s.cwd)
+			if p == "" {
+				p = prettyPath(s.path)
+			}
+			put(scr, x, h-1, w, stylePath, p)
+		}
 	}
 	scr.Show()
 }
@@ -753,5 +806,6 @@ func main() {
 		os.Exit(1)
 	}
 	defer scr.Fini()
+	scr.SetStyle(tcell.StyleDefault.Background(colBg).Foreground(colFg))
 	a.run(scr)
 }

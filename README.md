@@ -5,7 +5,8 @@ A small terminal UI for the sessions Claude Code stores under
 archiving, deleting, previewing and resuming.
 
 It is one imperative event loop over tcell: draw, poll a key, mutate the
-state, draw again. No UI framework.
+state, draw again. No UI framework. The colours are a Tokyo Night dark
+palette with a Claude-style terracotta accent.
 
 ## Build and run
 
