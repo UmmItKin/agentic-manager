@@ -1,4 +1,4 @@
-# claude-session-manager
+# agentic-manager
 
 A terminal UI to browse, preview, rename, move and clean up your [Claude Code](https://claude.com/claude-code) sessions.
 
@@ -22,7 +22,7 @@ It reads the same transcripts `/resume` lists (`~/.claude/projects/`), in one li
 ## Install
 
 ```sh
-git clone https://github.com/UmmItKin/claude-session-manager && cd claude-session-manager
+git clone https://github.com/UmmItKin/agentic-manager && cd agentic-manager
 just install        # builds and copies claude-session to ~/.local/bin
 ```
 

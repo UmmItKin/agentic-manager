@@ -1,4 +1,4 @@
-module claude-session-manager
+module github.com/UmmItKin/agentic-manager
 
 go 1.27.4
 
