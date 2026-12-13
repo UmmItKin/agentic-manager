@@ -23,20 +23,20 @@ It reads the sessions of [Claude Code](https://claude.com/claude-code), [Codex](
 
 ```sh
 git clone https://github.com/UmmItKin/agentic-manager && cd agentic-manager
-just install        # builds and copies claude-session to ~/.local/bin
+just install        # builds and copies agentic-manager to ~/.local/bin
 ```
 
 Without [just](https://github.com/casey/just):
 
 ```sh
-go build -o claude-session . && install -m755 claude-session ~/.local/bin/
+go build -o agentic-manager . && install -m755 agentic-manager ~/.local/bin/
 ```
 
 ## Usage
 
 ```sh
-claude-session              # every project
-claude-session -p <name>    # only projects whose folder name contains <name>
+agentic-manager              # every project
+agentic-manager -p <name>    # only projects whose folder name contains <name>
 ```
 
 | Key | Action |

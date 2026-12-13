@@ -1,6 +1,6 @@
-# Build and run the Claude session manager TUI.
+# Build and run the agentic-manager TUI.
 
-bin := "claude-session"
+bin := "agentic-manager"
 install_dir := env_var_or_default("HOME", "") / ".local/bin"
 
 # Build the binary (default)
