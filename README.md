@@ -7,14 +7,14 @@ A terminal UI to browse, preview, rename, move and clean up your [Claude Code](h
 ![Platform](https://img.shields.io/badge/platform-Linux-1a1b26)
 ![Theme](https://img.shields.io/badge/theme-Tokyo%20Night-d97757)
 
-It reads the same transcripts `/resume` lists (`~/.claude/projects/`), in one list across every project.
+It reads the sessions of [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [OpenCode](https://opencode.ai) and Antigravity (`agy`) in one list.
 
 ## Features
 
-- **Browse** every session with id, date, size, project path and title
-- **Preview** the conversation without opening Claude
-- **Filter** by title, project or id
-- **Rename** a session the way `/rename` does
+- **Browse** every session with its tool, id, date, size, project path and title
+- **Preview** a Claude conversation without opening Claude
+- **Filter** by title, project, id or tool
+- **Rename** a session in any of the four tools (for Claude, the way `/rename` does)
 - **Move** a project to a new folder path, with Tab completion
 - **Archive** or **delete** sessions, with their tool results and subagent logs
 - **Resume** a session from its own project folder
@@ -45,11 +45,11 @@ claude-session -p <name>    # only projects whose folder name contains <name>
 | `g` `G` | first / last |
 | `Enter` | preview the conversation |
 | `/` | filter |
-| `n` | rename |
-| `m` | move the project to another path |
-| `a` | archive |
-| `d` | delete (asks first) |
-| `r` | resume in Claude |
+| `n` | rename (all four tools) |
+| `m` | move the project to another path (Claude only) |
+| `a` | archive (Claude only) |
+| `d` | delete (Claude only, asks first) |
+| `r` | resume in Claude (Claude only) |
 | `R` | rescan |
 | `q` | quit |
 
@@ -61,8 +61,15 @@ claude-session -p <name>    # only projects whose folder name contains <name>
 | Move | Renames the project folder under `~/.claude/projects/` to the new path's key, so memory comes along, and rewrites the `cwd` paths in its transcripts. Nothing else in a transcript is touched. Your repo folder is not moved. |
 | Archive | Moves the transcript and its `<id>/` folder to `~/.claude/session-archive/<project>/`. Move them back to undo. |
 | Delete | Removes the transcript and its `<id>/` folder. Not reversible. |
+| Rename, Codex | Appends a `thread_name` record to `~/.codex/session_index.jsonl`, the same record Codex writes. Nothing else changes. |
+| Rename, OpenCode | Sets `title` in `session_v2` and `session` in `~/.local/share/opencode/opencode.db`. `time_updated` is kept, so the session stays in place. |
+| Rename, Antigravity | Sets `title` in `conversation_summaries` and in the search index `conversations_fts` in `~/.gemini/antigravity-cli/conversation_summaries.db`. |
 
-Rename and move are refused while a Claude process is running in that session or project, because a running Claude would overwrite the change or interleave its own writes.
+Rename and move are refused while a Claude process is running in that session or project, because a running Claude would overwrite the change or interleave its own writes. Antigravity rename is refused while `agy` is running, for the same reason. Codex and OpenCode are not blocked: Codex only appends to its index, and OpenCode writes its title in one transaction.
+
+Only rename works for the three non-Claude tools. Their other actions are shown as Claude-only rather than touching their files.
+
+**Checked and not checked:** OpenCode: its own `opencode session list` shows the new title. Codex: `codex resume <name>` did not find a newly renamed session while the Codex app-server was already running. A restart may fix that; it has not been tried. Antigravity: checked on a copy of its database, not in the `agy` interface.
 
 A move onto a path that already has a project is refused rather than merged.
 
