@@ -37,6 +37,7 @@ func homeDir() string {
 }
 
 type session struct {
+	harness harness
 	project string
 	path    string
 	uuid    string
@@ -147,7 +148,31 @@ func readMeta(path string) (title, cwd string) {
 	return "(no title)", cwd
 }
 
+// scan lists sessions from every supported tool, newest first. The project
+// filter matches a Claude project folder name, or the working directory for
+// the other tools.
 func scan(projectFilter string) []session {
+	out := scanClaude(projectFilter)
+	f := strings.ToLower(projectFilter)
+	for _, src := range []func() []session{scanCodex, scanOpenCode, scanAgy} {
+		for _, s := range src() {
+			if f == "" || strings.Contains(strings.ToLower(s.cwd), f) {
+				out = append(out, s)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].mtime.After(out[j].mtime) })
+	return out
+}
+
+// sameSession reports whether two rows are one session. Other tools keep many
+// sessions in one file, so the path alone does not identify a session.
+func sameSession(a, b session) bool {
+	return a.harness == b.harness && a.uuid == b.uuid && a.path == b.path
+}
+
+// scanClaude reads Claude Code's transcripts under ~/.claude/projects.
+func scanClaude(projectFilter string) []session {
 	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
 		return nil
@@ -375,7 +400,7 @@ func (a *app) applyFilter() {
 	f := strings.ToLower(a.filter)
 	a.view = make([]session, 0, len(a.full))
 	for _, s := range a.full {
-		if strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid), f) {
+		if strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid+" "+s.harness.String()), f) {
 			a.view = append(a.view, s)
 		}
 	}
@@ -408,7 +433,7 @@ func (a *app) move(d int) {
 
 func (a *app) remove(s session) {
 	for i := range a.full {
-		if a.full[i].path == s.path {
+		if sameSession(a.full[i], s) {
 			a.full = append(a.full[:i], a.full[i+1:]...)
 			break
 		}
@@ -465,7 +490,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyDown:
 		a.move(1)
 	case tcell.KeyEnter:
-		if s, ok := a.selected(); ok {
+		if s, ok := a.selected(); ok && a.claudeOnly(s) {
 			w, _ := scr.Size()
 			a.preview = buildPreview(s, w)
 			a.pvOffset = 0
@@ -497,7 +522,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 		case 'a':
 			a.archiveSelected()
 		case 'm':
-			if s, ok := a.selected(); ok {
+			if s, ok := a.selected(); ok && a.claudeOnly(s) {
 				old := projectPath(s.project)
 				if projectRunning(s.project, old) {
 					a.status = errProjectRunning.Error()
@@ -510,8 +535,8 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 			}
 		case 'n':
 			if s, ok := a.selected(); ok {
-				if isRunning(s.uuid) {
-					a.status = errRunning.Error()
+				if err := canRename(s); err != nil {
+					a.status = err.Error()
 					break
 				}
 				a.pending = &s
@@ -522,13 +547,13 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.mode = modeRename
 			}
 		case 'd':
-			if s, ok := a.selected(); ok {
+			if s, ok := a.selected(); ok && a.claudeOnly(s) {
 				a.pending = &s
 				a.confirm = 0
 				a.mode = modeConfirm
 			}
 		case 'r':
-			if s, ok := a.selected(); ok {
+			if s, ok := a.selected(); ok && a.claudeOnly(s) {
 				a.resume(scr, s)
 			}
 		case 'R':
@@ -671,16 +696,26 @@ type titleRecord struct {
 	SessionID   string `json:"sessionId"`
 }
 
-// renameSession records a user title the way /rename does: custom-title and
-// agent-name lines appended to the transcript, plus <uuid>/custom-title.json.
-// The file's modification time is kept so a rename does not count as activity.
+// renameSession sets a user title in the session's own tool. The caller checks
+// canRename first; this checks that the title is not empty. For Claude it
+// records the title the way /rename does: custom-title and agent-name lines are
+// appended to the transcript, plus <uuid>/custom-title.json. The file's
+// modification time is kept, so a rename does not count as activity.
 func renameSession(s session, title string) error {
 	title = strings.Join(strings.Fields(title), " ")
 	if title == "" {
 		return errors.New("empty title")
 	}
-	if isRunning(s.uuid) {
-		return errRunning
+	if err := canRename(s); err != nil {
+		return err
+	}
+	switch s.harness {
+	case hCodex:
+		return renameCodex(s, title)
+	case hOpenCode:
+		return renameOpenCode(s, title)
+	case hAgy:
+		return renameAgy(s, title)
 	}
 	info, err := os.Stat(s.path)
 	if err != nil {
@@ -731,7 +766,7 @@ func renameSession(s session, title string) error {
 
 func (a *app) setTitle(s session, title string) {
 	for i := range a.full {
-		if a.full[i].path == s.path {
+		if sameSession(a.full[i], s) {
 			a.full[i].title = title
 			break
 		}
@@ -1087,9 +1122,20 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 		put(scr, 0, h-1, w, styleCyan, "move to: "+tailWidth(a.input, w-11)+"_")
 	}
 }
+
+// claudeOnly reports whether s is a Claude session. The other tools support
+// rename only, so every other action refuses them rather than touch their files.
+func (a *app) claudeOnly(s session) bool {
+	if s.harness == hClaude {
+		return true
+	}
+	a.status = s.harness.String() + " sessions: only rename (n) is supported"
+	return false
+}
+
 func (a *app) archiveSelected() {
 	s, ok := a.selected()
-	if !ok {
+	if !ok || !a.claudeOnly(s) {
 		return
 	}
 	dest, err := archiveSession(s)
@@ -1310,6 +1356,19 @@ func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 }
 
 // drawRow paints one session line, column by column, in the Tokyo Night palette.
+// harnessStyle gives each tool its own colour in the "from" column.
+func harnessStyle(h harness) tcell.Style {
+	switch h {
+	case hCodex:
+		return styleSize
+	case hOpenCode:
+		return styleYellow
+	case hAgy:
+		return stylePath
+	}
+	return styleAccent
+}
+
 func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	bg := func(st tcell.Style) tcell.Style {
 		if selected {
@@ -1327,6 +1386,8 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	}
 	x := 0
 	x = put(scr, x, y, w, bg(markStyle), mark)
+	x = put(scr, x, y, w, bg(harnessStyle(s.harness)), fmt.Sprintf("%-8s", s.harness.String()))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
 	x = put(scr, x, y, w, bg(styleID), fmt.Sprintf("%-8s", short(s.uuid)))
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
 	x = put(scr, x, y, w, bg(styleDate), fmt.Sprintf("%-16s", s.mtime.Format("2006-01-02 15:04")))
@@ -1354,7 +1415,7 @@ func (a *app) draw(scr tcell.Screen) {
 	}
 
 	put(scr, 0, 0, w, styleTitle, "✳ Claude sessions")
-	head := fmt.Sprintf("  %-8s  %-16s  %6s  %-24s  %s", "id", "date", "size", "project", "title")
+	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
 	rows := h - 4
