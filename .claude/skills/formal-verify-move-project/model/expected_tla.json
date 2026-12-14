@@ -1,0 +1,10 @@
+{
+  "code": {
+    "P1": "holds",
+    "P2": "violated"
+  },
+  "swallow": {
+    "P1": "violated",
+    "P2": "violated"
+  }
+}

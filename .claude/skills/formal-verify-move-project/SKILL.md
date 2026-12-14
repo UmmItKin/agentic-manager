@@ -1,6 +1,6 @@
 ---
 name: formal-verify-move-project
-description: Check every ordering of the "move project" operation in agentic-manager (folder rename, per-transcript rewrite, user retry, rewrite faults) against three properties, with a model and witness tests on the real code. Use when changing moveProject, rewriteCwdFile, replaceCwd, projectPath, projectKey or the move dialog (moveKey), or when asked whether a move can leave sessions stranded.
+description: Check every ordering of the "move project" operation in agentic-manager (folder rename, per-transcript rewrite, user retry, rewrite faults) against three properties, with a Python model, a TLA+ model checked by TLC, and witness tests on the real code. Use when changing moveProject, rewriteCwdFile, replaceCwd, projectPath, projectKey or the move dialog (moveKey), or when asked whether a move can leave sessions stranded.
 ---
 
 # Formal check: move project
@@ -17,10 +17,11 @@ description: Check every ordering of the "move project" operation in agentic-man
 .claude/skills/formal-verify-move-project/scripts/run.sh
 ```
 
-It runs two checks and exits 0 only when both match their recorded baseline.
+It runs three checks and exits 0 only when all three match their recorded baseline.
 
-1. `model/move_project.py --check model/expected.json`: every reachable state of the model, for three variants, against the verdicts in `expected.json`. Stdlib Python only.
-2. `go test -tags formalwitness -run TestMoveFormal -count=1 .`: the witness tests in `move_formal_witness_test.go`, which run the real `moveProject` against an injected fault. The `formalwitness` tag keeps them out of the normal `go test ./...`.
+1. `model/move_project.py --check model/expected.json`: the Python model, every reachable state, for three variants. Stdlib Python only.
+2. `model/check_tla.py`: the TLA+ model `tla/MoveProject.tla`, checked by TLC for two configurations, against `model/expected_tla.json`. TLC comes from the jar named by `TLA2TOOLS_JAR`, else `<repo>/.verify/tools/tla2tools.jar`, else the newest `~/.cache/*/tla2tools*.jar`. Java must be on the PATH.
+3. `go test -tags formalwitness -run TestMoveFormal -count=1 .`: the witness tests in `move_formal_witness_test.go`, which run the real `moveProject` against an injected fault. The `formalwitness` tag keeps them out of the normal `go test ./...`.
 
 ## What is checked
 
@@ -31,6 +32,8 @@ Scope: one project folder with two transcripts, a user who moves it between the 
 | P1 success-is-complete | A move that reports success leaves every transcript at the folder's path. | holds |
 | P2 retry-finishes | After a failed move to the new path, one more move to the new path can finish it. | **violated** |
 | P3 recoverable | From any stranded state, the new path can be reached by some sequence of moves. | holds (only by moving back first) |
+
+P3 is checked by the Python model only. The TLA+ model checks P1 and P2.
 
 ### The finding (P2)
 
@@ -43,13 +46,15 @@ The first move renames the folder, then one transcript fails to rewrite. The mov
   2. again, move to new: refused: 'that is the project's current path' (target new is the folder's path)
 ```
 
+TLC finds the same break in the TLA+ model (`Invariant P2 is violated`, starting from the same initial state), and the same 11 reachable states.
+
 The witness `TestMoveFormalStallWitness` reproduces it on the real code and then checks the recovery: moving back to the old path and then to the new path finishes the job. That is why P3 holds and P2 does not.
 
-The code has not been changed. Any fix belongs to the user to ask for. The `finish` variant in the model is a sketch of one fix: a move to the folder's own path rewrites the transcripts still on the other path. Under that variant, all three properties hold.
+The code has not been changed. Any fix belongs to the user to ask for. The `finish` variant in the Python model is a sketch of one fix: a move to the folder's own path rewrites the transcripts still on the other path. Under that variant, all three properties hold.
 
-## How the model maps to the code
+## How the models map to the code
 
-Each part of `model/move_project.py` names the code it stands for in its docstring:
+Each part of `model/move_project.py` and `tla/MoveProject.tla` names the code it stands for:
 
 - user move through `moveKey` to `moveProject`;
 - the refusal `newKey == project` in `moveProject`;
@@ -59,7 +64,7 @@ Each part of `model/move_project.py` names the code it stands for in its docstri
 - each transcript rewrite through `rewriteCwdFile` and `replaceCwd`, which may fail; a failure is counted;
 - the result: failures become the error `moved, but N transcripts could not be rewritten`.
 
-Variants, each one change from the code: `code` is what `main.go` does, `swallow` ignores rewrite failures (a deliberate break, so the checks are seen to fail), and `finish` is the fix sketch above.
+Variants, each one change from the code: `code` is what `main.go` does, `swallow` reports rewrite failures as success (a deliberate break, so the checks are seen to fail), and `finish` is the fix sketch above. The Python model has all three. The TLA+ model has `code` and `swallow`, selected by the `Mode` constant in `tla/MoveProject.cfg` and `tla/MoveProjectSwallow.cfg`.
 
 ## What it does not cover
 
@@ -75,18 +80,19 @@ A pass covers this scope, not the whole move feature.
 
 ## Tool choice
 
-The model is an explicit-state checker written with the Python standard library, so it runs anywhere Python 3 does. The TLA+ tools (TLC) are not installed here, and this environment could not fetch them, so the check is not in TLA+. A TLA+ port is the next step if the model grows. A TLA+ model would be checked with TLC and its results read with the `/statechart` skill, which is built for TLA+ models. This skill does not call `/statechart`, because the current model is not TLA+.
+Two models of the same design, on purpose. The Python model runs anywhere with Python 3, has the P3 check, and is what the variants and the fix sketch live in. The TLA+ model is checked by TLC, the tool TLA+ is built around. It is the one to read with `/statechart`, which checks a TLA+ model with TLC itself and reports each violation as a shortest bug path. When a TLA+ result changes, point `/statechart` at `tla/MoveProject.tla` and read its report, and use its own commands and options, not copies from here. This skill does not call `/statechart` itself, because that skill is user-invoked.
 
 ## Coverage and sync
 
 - Covered code: `main.go` functions `moveProject`, `projectPath`, `projectKey`, `rewriteCwdFile`, `replaceCwd`, and the TUI entry `moveKey`.
 - Witnesses: `move_formal_witness_test.go`.
-- Model and expectations: `model/move_project.py`, `model/expected.json`.
+- Python model and expectations: `model/move_project.py`, `model/expected.json`.
+- TLA+ model, runner and expectations: `tla/MoveProject.tla`, `tla/MoveProject.cfg`, `tla/MoveProjectSwallow.cfg`, `model/check_tla.py`, `model/expected_tla.json`.
 - Sync commit: `0512248`, the commit against which the verdicts above were produced.
 
 ## When a change touches the covered code
 
 1. Run `scripts/run.sh`.
-2. If the model prints `CHANGED`, read the counterexample in the output. Decide whether the code or the model is wrong. Do not weaken a property or edit `expected.json` just to pass. Update `expected.json` only when the change is intended and the new verdict is understood.
-3. If `TestMoveFormalStallWitness` fails, the stall is gone or the fault path changed. Update the witness, the model and `expected.json` together, and say so in the commit.
+2. If a model prints `CHANGED`, read the counterexample in the output. For the TLA+ model, also run `/statechart` on `tla/MoveProject.tla`. Decide whether the code or the model is wrong. Do not weaken a property or edit an expected file just to pass. Update an expected file only when the change is intended and the new verdict is understood.
+3. If `TestMoveFormalStallWitness` fails, the stall is gone or the fault path changed. Update the witness, both models and both expected files together, and say so in the commit.
 4. Move the sync commit forward in this file only after `run.sh` exits 0 at the new commit, and say why.
