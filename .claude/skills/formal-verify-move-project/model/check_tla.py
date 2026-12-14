@@ -52,7 +52,10 @@ def main():
     jar = find_jar()
     expected = json.loads((SKILL / "model" / "expected_tla.json").read_text())
     verdicts, changed = {}, []
-    for variant, cfg in [("code", TLA / "MoveProject.cfg"), ("swallow", TLA / "MoveProjectSwallow.cfg")]:
+    configs = [("code", TLA / "MoveProject.cfg"),
+               ("renamefirst", TLA / "MoveProjectRenameFirst.cfg"),
+               ("swallow", TLA / "MoveProjectSwallow.cfg")]
+    for variant, cfg in configs:
         meta = tempfile.mkdtemp(prefix="tlc-meta-")
         try:
             broken, out = run_tlc(jar, cfg, meta)

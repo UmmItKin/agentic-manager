@@ -1,17 +1,17 @@
 {
   "code": {
     "P1": "holds",
+    "P2": "holds",
+    "P3": "holds"
+  },
+  "renamefirst": {
+    "P1": "holds",
     "P2": "violated",
     "P3": "holds"
   },
   "swallow": {
     "P1": "violated",
     "P2": "violated",
-    "P3": "holds"
-  },
-  "finish": {
-    "P1": "holds",
-    "P2": "holds",
     "P3": "holds"
   }
 }

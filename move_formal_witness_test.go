@@ -38,53 +38,63 @@ func moveFixture(t *testing.T) (oldPath, newPath, oldKey string) {
 	return oldPath, newPath, oldKey
 }
 
-// TestMoveFormalStallWitness is the finding: a move that fails on one
-// transcript leaves the project at the new path, and a retry to that path is
-// refused even after the fault is gone. Undoing and then moving again works.
-// If this test starts failing, the stall is fixed: update the model's
-// expected result and the feature notes.
-func TestMoveFormalStallWitness(t *testing.T) {
+// TestMoveFormalFailureIsUndone is the fixed behaviour of P2. A move that fails
+// on one transcript puts every changed transcript back, leaves the folder at its
+// old path, and a retry finishes once the fault is gone. Before the fix, the
+// folder was renamed first and the retry was refused as the current path.
+func TestMoveFormalFailureIsUndone(t *testing.T) {
 	oldPath, newPath, oldKey := moveFixture(t)
 	newKey := projectKey(newPath)
+	a := filepath.Join(projectsDir, oldKey, "a.jsonl")
 	b := filepath.Join(projectsDir, oldKey, "b.jsonl")
 
-	// The fault: b.jsonl cannot be read, so its rewrite fails.
-	if err := os.Remove(b); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(b, 0o755); err != nil {
+	// The fault: b.jsonl can be read, but its temporary rewrite file cannot be
+	// written, because a directory has that name. So b's rewrite fails.
+	tmp := b + ".mv.tmp"
+	if err := os.Mkdir(tmp, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, n, err := moveProject(oldKey, newPath)
-	if err == nil || n != 1 || !strings.Contains(err.Error(), "could not be rewritten") {
-		t.Fatalf("first move: n=%d err=%v; want one rewrite and a could-not-be-rewritten error", n, err)
+	if err == nil || n != 0 || !strings.Contains(err.Error(), "could not move") {
+		t.Fatalf("first move: n=%d err=%v; want no rewrites kept and a could-not-move error", n, err)
 	}
-
-	// Retry to the same path while the fault is still there: refused.
-	if _, _, err := moveProject(newKey, newPath); err == nil || !strings.Contains(err.Error(), "current path") {
-		t.Fatalf("retry to the new path: err=%v; want the current-path refusal", err)
-	}
-
-	// Remove the fault. The project folder has moved, so b.jsonl now lives under
-	// the new key. It still points at the old path. The retry is still refused,
-	// so the stall is not caused by the fault alone.
-	b = filepath.Join(projectsDir, newKey, "b.jsonl")
-	if err := os.Remove(b); err != nil {
+	raw, err := os.ReadFile(a)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(b, []byte(`{"type":"user","cwd":"`+oldPath+`","message":{"content":"b"}}`+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(string(raw), `"cwd":"`+oldPath+`"`) {
+		t.Fatal("a.jsonl was not put back after the failed move")
 	}
-	if _, _, err := moveProject(newKey, newPath); err == nil {
-		t.Fatal("retry to the new path succeeded; the stall is gone, update the model")
+	if _, err := os.Stat(filepath.Join(projectsDir, oldKey)); err != nil {
+		t.Fatalf("the folder left its old path after a failed move: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(projectsDir, newKey)); !os.IsNotExist(err) {
+		t.Fatal("the folder reached the new path after a failed move")
 	}
 
-	// Two moves do finish it: back to the old path, then to the new one.
-	if _, n, err := moveProject(newKey, oldPath); err != nil || n != 1 {
-		t.Fatalf("undo: n=%d err=%v", n, err)
+	// Retry while the fault is still there: it fails again, and nothing moves.
+	if _, _, err := moveProject(oldKey, newPath); err == nil {
+		t.Fatal("retry with the fault still present succeeded")
+	}
+
+	// Remove the fault. The retry finishes and rewrites both transcripts.
+	if err := os.Remove(tmp); err != nil {
+		t.Fatal(err)
 	}
 	if _, n, err := moveProject(oldKey, newPath); err != nil || n != 2 {
-		t.Fatalf("second move: n=%d err=%v; want both transcripts rewritten", n, err)
+		t.Fatalf("retry after the fault: n=%d err=%v; want two rewrites and no error", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(projectsDir, oldKey)); !os.IsNotExist(err) {
+		t.Fatal("the old folder still exists after the retry")
+	}
+	for _, name := range []string{"a.jsonl", "b.jsonl"} {
+		raw, err := os.ReadFile(filepath.Join(projectsDir, newKey, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"cwd":"`+oldPath+`"`) {
+			t.Fatalf("%s still points at %s after the retry", name, oldPath)
+		}
 	}
 }
 
@@ -105,5 +115,31 @@ func TestMoveFormalSuccessIsComplete(t *testing.T) {
 		if strings.Contains(string(raw), `"cwd":"`+oldPath+`"`) {
 			t.Fatalf("%s still points at %s after a successful move", name, oldPath)
 		}
+	}
+}
+
+// TestMoveFormalUnreadableRefused: a transcript that cannot be read refuses the
+// whole move before anything changes.
+func TestMoveFormalUnreadableRefused(t *testing.T) {
+	oldPath, newPath, oldKey := moveFixture(t)
+	b := filepath.Join(projectsDir, oldKey, "b.jsonl")
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, n, err := moveProject(oldKey, newPath); err == nil || n != 0 || !strings.Contains(err.Error(), "cannot read") {
+		t.Fatalf("move with an unreadable transcript: n=%d err=%v; want a refusal and no rewrite", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(projectsDir, oldKey)); err != nil {
+		t.Fatalf("the folder moved despite the refusal: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(projectsDir, oldKey, "a.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"cwd":"`+oldPath+`"`) {
+		t.Fatal("a.jsonl was rewritten despite the refusal")
 	}
 }

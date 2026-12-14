@@ -914,31 +914,39 @@ func replaceCwd(data []byte, from, to string) ([]byte, bool) {
 	return append(out, rest...), true
 }
 
-// rewriteCwdFile applies replaceCwd to one transcript through a temp file in
-// the same folder, keeping its mode and modification time.
-func rewriteCwdFile(path, from, to string) (bool, error) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false, err
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
-	}
-	out, changed := replaceCwd(data, from, to)
-	if !changed {
-		return false, nil
-	}
+// savedFile is a transcript as it was before a move, kept so a failed move can
+// put it back exactly.
+type savedFile struct {
+	path  string
+	data  []byte
+	mode  os.FileMode
+	mtime time.Time
+}
+
+// writeAtomic replaces a transcript's content through a temp file in the same
+// folder, keeping its mode and modification time.
+func writeAtomic(path string, data []byte, mode os.FileMode, mtime time.Time) error {
 	tmp := path + ".mv.tmp"
-	if err := os.WriteFile(tmp, out, info.Mode().Perm()); err != nil {
-		return false, err
+	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
 	}
-	os.Chtimes(tmp, info.ModTime(), info.ModTime())
+	os.Chtimes(tmp, mtime, mtime)
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return false, err
+		return err
 	}
-	return true, nil
+	return nil
+}
+
+// restore puts every saved transcript back as it was before the move.
+func restore(saved []savedFile) error {
+	var first error
+	for _, sf := range saved {
+		if err := writeAtomic(sf.path, sf.data, sf.mode, sf.mtime); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // moveProject re-points a project at newPath, as if the folder had always been
@@ -965,28 +973,48 @@ func moveProject(project, newPath string) (string, int, error) {
 	if _, err := os.Lstat(dst); err == nil {
 		return "", 0, errors.New("a project for that path already exists")
 	}
-	if err := os.Rename(src, dst); err != nil {
-		return "", 0, err
-	}
-	if oldPath == "" {
-		return newKey, 0, nil
-	}
-	files, _ := filepath.Glob(filepath.Join(dst, "*.jsonl"))
-	subagents, _ := filepath.Glob(filepath.Join(dst, "*", "subagents", "*.jsonl"))
-	files = append(files, subagents...)
-	n, failed := 0, 0
-	for _, f := range files {
-		changed, err := rewriteCwdFile(f, oldPath, newPath)
+	files, _ := filepath.Glob(filepath.Join(src, "*.jsonl"))
+	subagents, _ := filepath.Glob(filepath.Join(src, "*", "subagents", "*.jsonl"))
+	// Read every transcript before anything changes. An unreadable one refuses
+	// the move, and the kept bytes let a failed move put the others back.
+	var saved []savedFile
+	for _, f := range append(files, subagents...) {
+		info, err := os.Stat(f)
 		if err != nil {
-			failed++
-		} else if changed {
-			n++
+			return "", 0, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
+		}
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return "", 0, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
+		}
+		saved = append(saved, savedFile{f, data, info.Mode().Perm(), info.ModTime()})
+	}
+	// Rewrite the transcripts, then rename the folder. A failure at either step
+	// puts every changed transcript back, so the project is either fully moved
+	// or unchanged, and the same move can be retried.
+	var changed []savedFile
+	fail := func(cause error) (string, int, error) {
+		if rerr := restore(changed); rerr != nil {
+			return "", 0, fmt.Errorf("could not move (%v), and could not restore the transcripts (%v); check the files under %s", cause, rerr, src)
+		}
+		return "", 0, fmt.Errorf("could not move (%v); the project and its transcripts are unchanged, so retry the move", cause)
+	}
+	if oldPath != "" {
+		for _, sf := range saved {
+			out, touched := replaceCwd(sf.data, oldPath, newPath)
+			if !touched {
+				continue
+			}
+			if err := writeAtomic(sf.path, out, sf.mode, sf.mtime); err != nil {
+				return fail(err)
+			}
+			changed = append(changed, sf)
 		}
 	}
-	if failed > 0 {
-		return newKey, n, fmt.Errorf("moved, but %d transcripts could not be rewritten", failed)
+	if err := os.Rename(src, dst); err != nil {
+		return fail(err)
 	}
-	return newKey, n, nil
+	return newKey, len(changed), nil
 }
 
 // completeDir completes the last path segment of p against the folders on
