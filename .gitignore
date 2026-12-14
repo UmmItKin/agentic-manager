@@ -11,3 +11,6 @@ coverage.*
 .vscode/
 .idea/
 .DS_Store
+
+# verification runs and evidence (.claude/skills/verify-agentic-manager)
+/.verify/

@@ -1,0 +1,47 @@
+{
+  "name": "rename-agy-refused",
+  "feature": "rename-session",
+  "steps": [
+    {
+      "wait": "Claude sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "a6e10000"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: a6e10000"
+    },
+    {
+      "expect": "a6e10000-0000-4000-8000-000000000001"
+    },
+    {
+      "expect": "agy fixture"
+    },
+    {
+      "key": "n"
+    },
+    {
+      "expect": "agy is running; close it before renaming its sessions"
+    },
+    {
+      "absent": "Rename session"
+    },
+    {
+      "inspect": "agy-title",
+      "arg": "a6e10000-0000-4000-8000-000000000001",
+      "equals": "agy fixture"
+    },
+    {
+      "snapshot": "agy-refused"
+    }
+  ]
+}

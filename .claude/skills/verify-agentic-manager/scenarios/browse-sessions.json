@@ -1,0 +1,51 @@
+{
+  "name": "browse-sessions",
+  "feature": "browse-sessions",
+  "steps": [
+    {
+      "wait": "Claude sessions"
+    },
+    {
+      "expect": "claude fixture one"
+    },
+    {
+      "expect": "codex fixture thread"
+    },
+    {
+      "expect": "opencode fixture"
+    },
+    {
+      "expect": "agy fixture"
+    },
+    {
+      "snapshot": "all-four-tools"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "01f00000"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 01f00000"
+    },
+    {
+      "expect": "codex fixture thread"
+    },
+    {
+      "absent": "agy fixture"
+    },
+    {
+      "absent": "claude fixture one"
+    },
+    {
+      "snapshot": "filtered-codex"
+    }
+  ]
+}

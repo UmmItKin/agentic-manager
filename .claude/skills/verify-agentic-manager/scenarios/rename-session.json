@@ -1,0 +1,149 @@
+{
+  "name": "rename-session",
+  "feature": "rename-session",
+  "steps": [
+    {
+      "wait": "Claude sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "11111111"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 11111111"
+    },
+    {
+      "expect": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "expect": "claude fixture one"
+    },
+    {
+      "key": "n"
+    },
+    {
+      "expect": "Rename session"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "renamed claude one"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "renamed 11111111"
+    },
+    {
+      "inspect": "claude-title",
+      "arg": "11111111-1111-4111-8111-111111111111",
+      "equals": "renamed claude one"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "01f00000"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 01f00000"
+    },
+    {
+      "expect": "01f00000-0000-7000-8000-000000000001"
+    },
+    {
+      "expect": "codex fixture thread"
+    },
+    {
+      "key": "n"
+    },
+    {
+      "expect": "Rename session"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "renamed codex"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "renamed 01f00000"
+    },
+    {
+      "inspect": "codex-index",
+      "arg": "01f00000-0000-7000-8000-000000000001",
+      "equals": "renamed codex"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "ses_fixt"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: ses_fixt"
+    },
+    {
+      "expect": "ses_fixture0000000000000001"
+    },
+    {
+      "expect": "opencode fixture"
+    },
+    {
+      "key": "n"
+    },
+    {
+      "expect": "Rename session"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "renamed opencode"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "renamed ses_fixt"
+    },
+    {
+      "inspect": "opencode-title",
+      "arg": "ses_fixture0000000000000001",
+      "equals": "renamed opencode"
+    },
+    {
+      "inspect": "opencode-title-legacy",
+      "arg": "ses_fixture0000000000000001",
+      "equals": "renamed opencode"
+    },
+    {
+      "snapshot": "after-three-renames"
+    }
+  ]
+}

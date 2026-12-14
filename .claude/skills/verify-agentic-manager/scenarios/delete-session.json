@@ -1,0 +1,67 @@
+{
+  "name": "delete-session",
+  "feature": "delete-session",
+  "steps": [
+    {
+      "wait": "Claude sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "22222222"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 22222222"
+    },
+    {
+      "expect": "22222222-2222-4222-8222-222222222222"
+    },
+    {
+      "expect": "claude fixture two"
+    },
+    {
+      "key": "d"
+    },
+    {
+      "expect": "Delete session?"
+    },
+    {
+      "key": "ESC"
+    },
+    {
+      "expect": "cancelled"
+    },
+    {
+      "inspect": "claude-exists",
+      "arg": "22222222-2222-4222-8222-222222222222",
+      "equals": "true"
+    },
+    {
+      "key": "d"
+    },
+    {
+      "expect": "Delete session?"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "deleted 22222222"
+    },
+    {
+      "inspect": "claude-exists",
+      "arg": "22222222-2222-4222-8222-222222222222",
+      "equals": "false"
+    },
+    {
+      "snapshot": "after-delete"
+    }
+  ]
+}
