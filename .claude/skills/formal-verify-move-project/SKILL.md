@@ -94,7 +94,7 @@ Two models of the same design, on purpose. The Python model runs anywhere with P
 - Witnesses: `move_formal_witness_test.go`.
 - Python model and expectations: `model/move_project.py`, `model/expected.json`.
 - TLA+ model, runner and expectations: `tla/MoveProject.tla`, `tla/MoveProject.cfg`, `tla/MoveProjectRenameFirst.cfg`, `tla/MoveProjectSwallow.cfg`, `model/check_tla.py`, `model/expected_tla.json`.
-- Sync commit: `SYNC_COMMIT_PLACEHOLDER`, the commit against which the verdicts above were produced.
+- Sync commit: `f716b58`, the commit against which the verdicts above were produced.
 
 ## When a change touches the covered code
 
