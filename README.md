@@ -12,7 +12,7 @@ It reads the sessions of [Claude Code](https://claude.com/claude-code), [Codex](
 ## Features
 
 - **Browse** every session with its tool, id, date, size, project path and title
-- **Preview** a Claude conversation without opening Claude
+- **Preview** a Claude or Antigravity conversation without opening the tool
 - **Filter** by title, project, id or tool
 - **Rename** a session in any of the four tools (for Claude, the way `/rename` does)
 - **Move** a project to a new folder path, with Tab completion
@@ -47,7 +47,7 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | --- | --- |
 | `j` `k` `↑` `↓` | move |
 | `g` `G` | first / last |
-| `Enter` | preview the conversation |
+| `Enter` | preview the conversation (Claude, agy) |
 | `Tab` | show one tool at a time: all, claude, codex, opencode, agy |
 | `/` | filter |
 | `n` | rename (all four tools) |
