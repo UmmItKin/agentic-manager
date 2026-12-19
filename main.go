@@ -412,6 +412,22 @@ func (a *app) applyFilter() {
 	}
 }
 
+// nextTool moves to the next tool that has sessions, or back to all, so Tab
+// never lands on a tool that is not installed.
+func (a *app) nextTool() {
+	for n := 0; n <= int(hAgy)+1; n++ {
+		a.tool = (a.tool + 1) % (int(hAgy) + 2)
+		if a.tool == 0 {
+			return
+		}
+		for _, s := range a.full {
+			if int(s.harness) == a.tool-1 {
+				return
+			}
+		}
+	}
+}
+
 func (a *app) clamp() {
 	if len(a.view) == 0 {
 		a.cur = 0
@@ -508,7 +524,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 		a.cur = len(a.view) - 1
 		a.clamp()
 	case tcell.KeyTab:
-		a.tool = (a.tool + 1) % (int(hAgy) + 2)
+		a.nextTool()
 		a.cur, a.offset = 0, 0
 		a.applyFilter()
 	case tcell.KeyEsc:
@@ -1466,11 +1482,12 @@ func (a *app) draw(scr tcell.Screen) {
 		return
 	}
 
-	title := "✳ Claude sessions"
+	title, titleStyle := "✳ Claude sessions", styleTitle
 	if a.tool != 0 {
-		title += " · " + harness(a.tool-1).String()
+		h := harness(a.tool - 1)
+		title, titleStyle = "✳ "+h.String()+" sessions", styleTitle.Foreground(harnessColor(h))
 	}
-	put(scr, 0, 0, w, styleTitle.Foreground(harnessColor(harness(max(a.tool-1, 0)))), title)
+	put(scr, 0, 0, w, titleStyle, title)
 	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
