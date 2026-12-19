@@ -19,6 +19,10 @@ It reads the sessions of [Claude Code](https://claude.com/claude-code), [Codex](
 - **Archive** or **delete** sessions, with their tool results and subagent logs
 - **Resume** a session from its own project folder
 
+## Look
+
+Each tool has its own color in the list: Claude terracotta, Codex green, OpenCode yellow, Antigravity blue. The list draws no background of its own, so a transparent terminal, and the blur your compositor puts behind it, shows through. Long project paths are cut at a folder and start with `…`.
+
 ## Install
 
 ```sh
@@ -44,6 +48,7 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | `j` `k` `↑` `↓` | move |
 | `g` `G` | first / last |
 | `Enter` | preview the conversation |
+| `Tab` | show one tool at a time: all, claude, codex, opencode, agy |
 | `/` | filter |
 | `n` | rename (all four tools) |
 | `m` | move the project to another path (Claude only) |
