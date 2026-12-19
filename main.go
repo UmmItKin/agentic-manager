@@ -1393,20 +1393,22 @@ func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	scr.Show()
 }
 
-// drawRow paints one session line, column by column, in the Tokyo Night palette.
-// harnessStyle gives each tool its own colour in the "from" column.
-func harnessStyle(h harness) tcell.Style {
-	switch h {
-	case hCodex:
-		return styleSize
-	case hOpenCode:
-		return styleYellow
-	case hAgy:
-		return stylePath
-	}
-	return styleAccent
+// harnessColor is each tool's own brand colour: Claude terracotta, Codex
+// green, OpenCode orange-yellow, Antigravity (Gemini) blue.
+func harnessColor(h harness) tcell.Color {
+	return [...]tcell.Color{
+		hClaude:   colAccent,
+		hCodex:    tcell.NewHexColor(0x10a37f),
+		hOpenCode: colYellow,
+		hAgy:      tcell.NewHexColor(0x4d9bff),
+	}[h]
 }
 
+func harnessStyle(h harness) tcell.Style {
+	return styleNormal.Foreground(harnessColor(h)).Bold(true)
+}
+
+// drawRow paints one session line, column by column, in the Tokyo Night palette.
 func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	bg := func(st tcell.Style) tcell.Style {
 		if selected {
@@ -1420,7 +1422,7 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	}
 	mark, markStyle := "  ", styleDim
 	if selected {
-		mark, markStyle = "❯ ", styleAccent
+		mark, markStyle = "❯ ", harnessStyle(s.harness)
 	}
 	x := 0
 	x = put(scr, x, y, w, bg(markStyle), mark)
@@ -1434,7 +1436,11 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
 	x = put(scr, x, y, w, bg(stylePath), fmt.Sprintf("%-24s", tail(proj, 24)))
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
-	x = put(scr, x, y, w, bg(styleNormal), s.title)
+	titleStyle := styleNormal
+	if s.title == "(no title)" {
+		titleStyle = styleDim
+	}
+	x = put(scr, x, y, w, bg(titleStyle), s.title)
 	if selected {
 		fill(scr, x, y, w, styleNormal.Background(colSelBg))
 	}
@@ -1456,7 +1462,7 @@ func (a *app) draw(scr tcell.Screen) {
 	if a.tool != 0 {
 		title += " · " + harness(a.tool-1).String()
 	}
-	put(scr, 0, 0, w, styleTitle, title)
+	put(scr, 0, 0, w, styleTitle.Foreground(harnessColor(harness(max(a.tool-1, 0)))), title)
 	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
