@@ -334,7 +334,7 @@ type previewLine struct {
 
 // Tokyo Night dark palette with a Claude-style terracotta accent.
 var (
-	colBg      = tcell.NewHexColor(0x1a1b26)
+	colBg      = tcell.ColorDefault // the terminal's own background, so a blurred or transparent window shows through
 	colFg      = tcell.NewHexColor(0xc0caf5)
 	colComment = tcell.NewHexColor(0x565f89)
 	colBlue    = tcell.NewHexColor(0x7aa2f7)
@@ -363,7 +363,7 @@ var (
 	styleUser   = styleNormal.Foreground(colCyan).Bold(true)
 	styleClaude = styleNormal.Foreground(colAccent).Bold(true)
 
-	styleBackdrop = tcell.StyleDefault.Background(tcell.NewHexColor(0x13141c)).Foreground(tcell.NewHexColor(0x343850))
+	styleBackdrop = tcell.StyleDefault.Background(tcell.ColorDefault).Foreground(tcell.NewHexColor(0x343850))
 
 	styleModalBg    = tcell.StyleDefault.Background(colModalBg)
 	styleModal      = styleModalBg.Foreground(colFg)
