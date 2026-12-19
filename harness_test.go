@@ -274,7 +274,7 @@ func TestAgyPreviewReadsSearchIndex(t *testing.T) {
 	}
 }
 
-func TestAgyDeleteTakesSubagentsAndRefusesChildren(t *testing.T) {
+func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
 	pointTools(t)
 	db := filepath.Join(agyHome, "conversation_summaries.db")
 	makeDB(t, db,
@@ -295,12 +295,22 @@ func TestAgyDeleteTakesSubagentsAndRefusesChildren(t *testing.T) {
 	if n := agySubagents("p"); n != 2 {
 		t.Fatalf("p has 2 conversations under it, counted %d", n)
 	}
-	if _, err := deleteAgy(session{harness: hAgy, uuid: "c"}); err == nil || !strings.Contains(err.Error(), "parent") {
-		t.Fatalf("a subagent conversation must be refused, got %v", err)
+	// A lone subagent goes, and so does its entry in the parent's folder.
+	entry := filepath.Join(agyHome, "brain", "c", ".system_generated", "subagents", "g.json")
+	os.MkdirAll(filepath.Dir(entry), 0o755)
+	os.WriteFile(entry, []byte("{}"), 0o644)
+	if n, err := deleteAgy(session{harness: hAgy, uuid: "g"}); err != nil || n != 1 {
+		t.Fatalf("a subagent alone: got %d, %v", n, err)
+	}
+	if _, err := os.Stat(entry); !os.IsNotExist(err) {
+		t.Fatal("the parent's entry for the deleted subagent remains")
+	}
+	if _, err := os.Stat(filepath.Join(agyHome, "brain", "c")); err != nil {
+		t.Fatal("deleting a subagent removed its parent's folder")
 	}
 	n, err := deleteAgy(session{harness: hAgy, uuid: "p"})
-	if err != nil || n != 3 {
-		t.Fatalf("want 3 conversations deleted, got %d, %v", n, err)
+	if err != nil || n != 2 {
+		t.Fatalf("want 2 conversations deleted, got %d, %v", n, err)
 	}
 	for _, id := range []string{"p", "c", "g"} {
 		for _, f := range []string{

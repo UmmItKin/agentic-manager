@@ -366,7 +366,7 @@ func canRename(s session) error {
 // deleteAgy (called only while agy is closed) removes an Antigravity conversation and the subagent conversations
 // under it. Rows go first, in one transaction, then the files: a failure in
 // between leaves unlisted files, never a listed conversation with no file. A
-// subagent conversation is refused, because its parent's folder still names it.
+// subagent conversation also loses its entry in its parent's subagents folder.
 func deleteAgy(s session) (int, error) {
 	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), true)
 	if db == nil || err != nil {
@@ -381,13 +381,6 @@ func deleteAgy(s session) (int, error) {
 	var parent string
 	if err := tx.QueryRow(`select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
 		return 0, errNotFound
-	}
-	if parent != "" {
-		var n int
-		tx.QueryRow(`select count(*) from conversation_summaries where conversation_id = ?`, parent).Scan(&n)
-		if n > 0 {
-			return 0, fmt.Errorf("subagent of %s; delete its parent instead", short(parent))
-		}
 	}
 	ids := []string{s.uuid}
 	for i := 0; i < len(ids); i++ {
@@ -433,6 +426,12 @@ func deleteAgy(s session) (int, error) {
 			}
 		}
 		if err := os.RemoveAll(filepath.Join(agyHome, "brain", id)); err != nil && first == nil {
+			first = err
+		}
+	}
+	if parent != "" && filepath.Base(parent) == parent {
+		d := filepath.Join(agyHome, "brain", parent, ".system_generated", "subagents", s.uuid+".json")
+		if err := os.Remove(d); err != nil && !os.IsNotExist(err) && first == nil {
 			first = err
 		}
 	}
