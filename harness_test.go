@@ -250,3 +250,26 @@ func TestListShowsEveryToolWithItsName(t *testing.T) {
 		}
 	}
 }
+
+func TestAgyPreviewReadsSearchIndex(t *testing.T) {
+	pointTools(t)
+	makeDB(t, filepath.Join(agyHome, "conversation_summaries.db"),
+		`create virtual table conversations_fts using fts5(conversation_id unindexed, chunk_index unindexed, user_body, agent_body)`,
+		`insert into conversations_fts values ('c1', -1, '', '')`,
+		`insert into conversations_fts values ('c1', 1, 'second question', 'second answer')`,
+		`insert into conversations_fts values ('c1', 0, 'first  question', 'first answer')`,
+		`insert into conversations_fts values ('c2', 0, 'other', 'other')`)
+	got := readAgy("c1", 10)
+	want := []message{{"you", "first question"}, {"agy", "first answer"}, {"you", "second question"}, {"agy", "second answer"}}
+	if len(got) != len(want) {
+		t.Fatalf("got %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("message %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+	if last := readAgy("c1", 1); len(last) != 1 || last[0].text != "second answer" {
+		t.Fatalf("limit should keep the last message, got %v", last)
+	}
+}

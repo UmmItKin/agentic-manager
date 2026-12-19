@@ -152,6 +152,41 @@ func scanOpenCode() []session {
 	return out
 }
 
+// readAgy collects the last limit messages of an Antigravity conversation from
+// its search index, which holds the text of each run of steps. shortcut: the
+// index keeps a chunk's user text and agent text apart, so each chunk shows
+// "you" then "agy" and a chunk with several turns is not interleaved; upgrade
+// by decoding conversations/<id>.db steps if that order matters.
+func readAgy(id string, limit int) []message {
+	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
+	if db == nil || err != nil {
+		return nil
+	}
+	defer db.Close()
+	rows, err := db.Query(`select coalesce(user_body,''), coalesce(agent_body,'') from conversations_fts
+		where conversation_id = ? and chunk_index >= 0 order by chunk_index`, id)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var msgs []message
+	for rows.Next() {
+		var u, a string
+		if rows.Scan(&u, &a) != nil {
+			continue
+		}
+		for _, m := range []message{{"you", u}, {"agy", a}} {
+			if t := strings.Join(strings.Fields(m.text), " "); t != "" {
+				msgs = append(msgs, message{m.role, t})
+			}
+		}
+	}
+	if limit > 0 && len(msgs) > limit {
+		msgs = msgs[len(msgs)-limit:]
+	}
+	return msgs
+}
+
 // agyTime parses the "2026-12-13 15:34:47.412695491+00:00" stamps agy writes.
 func agyTime(s string) time.Time {
 	t, err := time.Parse("2006-01-02 15:04:05.999999999-07:00", s)

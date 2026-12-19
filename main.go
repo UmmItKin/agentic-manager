@@ -496,7 +496,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyDown:
 		a.move(1)
 	case tcell.KeyEnter:
-		if s, ok := a.selected(); ok && a.claudeOnly(s) {
+		if s, ok := a.selected(); ok && (s.harness == hAgy || a.claudeOnly(s)) {
 			w, _ := scr.Size()
 			a.preview = buildPreview(s, w)
 			a.pvOffset = 0
@@ -1303,9 +1303,17 @@ func buildPreview(s session, width int) []previewLine {
 	}
 	out := []previewLine{{fmt.Sprintf("✳ preview  %s  %s", short(s.uuid), s.title), styleTitle}}
 	out = append(out, previewLine{"", styleNormal})
-	msgs := readConversation(s.path, 200)
+	var msgs []message
+	if s.harness == hAgy {
+		msgs = readAgy(s.uuid, 200)
+	} else {
+		msgs = readConversation(s.path, 200)
+	}
 	for _, m := range msgs {
 		roleStyle := styleClaude
+		if m.role == "agy" {
+			roleStyle = harnessStyle(hAgy)
+		}
 		if m.role == "you" {
 			roleStyle = styleUser
 		}
