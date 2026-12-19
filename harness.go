@@ -153,33 +153,59 @@ func scanOpenCode() []session {
 	return out
 }
 
+// between returns the text inside the first open...close pair, or s itself
+// when the pair is missing.
+func between(s, open, close string) string {
+	if i := strings.Index(s, open); i >= 0 {
+		s = s[i+len(open):]
+		if j := strings.Index(s, close); j >= 0 {
+			s = s[:j]
+		}
+	}
+	return s
+}
+
 // readAgy collects the last limit messages of an Antigravity conversation from
-// its search index, which holds the text of each run of steps. shortcut: the
-// index keeps a chunk's user text and agent text apart, so each chunk shows
-// "you" then "agy" and a chunk with several turns is not interleaved; upgrade
-// by decoding conversations/<id>.db steps if that order matters.
+// brain/<id>/.system_generated/logs/transcript.jsonl, one JSON step per line.
+// You and agy's replies are kept, and for a subagent conversation the task its
+// parent sent it. Tool calls and tool results are left out, as in Claude's
+// preview.
 func readAgy(id string, limit int) []message {
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
-	if db == nil || err != nil {
+	if filepath.Base(id) != id {
 		return nil
 	}
-	defer db.Close()
-	rows, err := db.Query(`select coalesce(user_body,''), coalesce(agent_body,'') from conversations_fts
-		where conversation_id = ? and chunk_index >= 0 order by chunk_index`, id)
+	f, err := os.Open(filepath.Join(agyHome, "brain", id, ".system_generated", "logs", "transcript.jsonl"))
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<20)
 	var msgs []message
-	for rows.Next() {
-		var u, a string
-		if rows.Scan(&u, &a) != nil {
-			continue
+	for {
+		line, err := r.ReadString('\n')
+		var o struct {
+			Type    string `json:"type"`
+			Content string `json:"content"`
 		}
-		for _, m := range []message{{"you", u}, {"agy", a}} {
-			if t := strings.Join(strings.Fields(m.text), " "); t != "" {
-				msgs = append(msgs, message{m.role, t})
+		if json.Unmarshal([]byte(line), &o) == nil {
+			role, text := "", o.Content
+			switch o.Type {
+			case "USER_INPUT":
+				role, text = "you", between(text, "<USER_REQUEST>", "</USER_REQUEST>")
+			case "PLANNER_RESPONSE":
+				role = "agy"
+			case "SYSTEM_MESSAGE":
+				role, text = "task", between(text, "<SYSTEM_MESSAGE>", "</SYSTEM_MESSAGE>")
+				if i := strings.Index(text, " content="); i >= 0 {
+					text = text[i+len(" content="):]
+				}
 			}
+			if text = strings.Join(strings.Fields(text), " "); role != "" && text != "" {
+				msgs = append(msgs, message{role, text})
+			}
+		}
+		if err != nil {
+			break
 		}
 	}
 	if limit > 0 && len(msgs) > limit {

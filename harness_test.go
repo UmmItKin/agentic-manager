@@ -251,16 +251,19 @@ func TestListShowsEveryToolWithItsName(t *testing.T) {
 	}
 }
 
-func TestAgyPreviewReadsSearchIndex(t *testing.T) {
+func TestAgyPreviewReadsTranscript(t *testing.T) {
 	pointTools(t)
-	makeDB(t, filepath.Join(agyHome, "conversation_summaries.db"),
-		`create virtual table conversations_fts using fts5(conversation_id unindexed, chunk_index unindexed, user_body, agent_body)`,
-		`insert into conversations_fts values ('c1', -1, '', '')`,
-		`insert into conversations_fts values ('c1', 1, 'second question', 'second answer')`,
-		`insert into conversations_fts values ('c1', 0, 'first  question', 'first answer')`,
-		`insert into conversations_fts values ('c2', 0, 'other', 'other')`)
+	dir := filepath.Join(agyHome, "brain", "c1", ".system_generated", "logs")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "transcript.jsonl"), []byte(strings.Join([]string{
+		`{"type":"SYSTEM_MESSAGE","content":"intro <SYSTEM_MESSAGE>\n[Message] timestamp=t sender=p content=audit  the code\n</SYSTEM_MESSAGE>"}`,
+		`{"type":"USER_INPUT","content":"<USER_REQUEST>\nfirst question\n</USER_REQUEST>\n<ADDITIONAL_METADATA>noise</ADDITIONAL_METADATA>"}`,
+		`{"type":"PLANNER_RESPONSE","tool_calls":[{"name":"read_file"}]}`,
+		`{"type":"GENERIC","content":"tool output"}`,
+		`{"type":"PLANNER_RESPONSE","content":"the answer"}`,
+	}, "\n")+"\n"), 0o644)
+	want := []message{{"task", "audit the code"}, {"you", "first question"}, {"agy", "the answer"}}
 	got := readAgy("c1", 10)
-	want := []message{{"you", "first question"}, {"agy", "first answer"}, {"you", "second question"}, {"agy", "second answer"}}
 	if len(got) != len(want) {
 		t.Fatalf("got %v", got)
 	}
@@ -269,8 +272,11 @@ func TestAgyPreviewReadsSearchIndex(t *testing.T) {
 			t.Fatalf("message %d: got %v, want %v", i, got[i], want[i])
 		}
 	}
-	if last := readAgy("c1", 1); len(last) != 1 || last[0].text != "second answer" {
+	if last := readAgy("c1", 1); len(last) != 1 || last[0].text != "the answer" {
 		t.Fatalf("limit should keep the last message, got %v", last)
+	}
+	if readAgy("../c1", 10) != nil || readAgy("missing", 10) != nil {
+		t.Fatal("a bad or missing id should give no messages")
 	}
 }
 
