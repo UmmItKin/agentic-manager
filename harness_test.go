@@ -138,10 +138,10 @@ func TestOpenCodeListsTopLevelAndRenames(t *testing.T) {
 func TestAgyRenameUpdatesSearchIndex(t *testing.T) {
 	pointTools(t)
 	makeDB(t, filepath.Join(agyHome, "conversation_summaries.db"),
-		`create table conversation_summaries (conversation_id text, title text, preview text, last_modified_time text, workspace_uris text)`,
+		`create table conversation_summaries (conversation_id text, title text, preview text, last_modified_time text, workspace_uris text, parent_conversation_id text not null default '')`,
 		`create virtual table conversations_fts using fts5(conversation_id unindexed, title)`,
-		`insert into conversation_summaries values ('c1', 'Sample lab', 'Sample lab', '2026-12-13 15:34:47.412695491+00:00', '["file:///home/user/CJCA"]')`,
-		`insert into conversation_summaries values ('c2', '', 'first words typed', '2026-12-12 10:00:00.000000000+00:00', '["file:///work/two"]')`,
+		`insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values ('c1', 'Sample lab', 'Sample lab', '2026-12-13 15:34:47.412695491+00:00', '["file:///home/user/CJCA"]')`,
+		`insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values ('c2', '', 'first words typed', '2026-12-12 10:00:00.000000000+00:00', '["file:///work/two"]')`,
 		`insert into conversations_fts values ('c1', 'Sample lab')`,
 	)
 	list := scanAgy()
@@ -340,5 +340,19 @@ func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
 	d.QueryRow(`select count(*) from conversations_fts`).Scan(&fts)
 	if left != 1 || fts != 1 {
 		t.Fatalf("only the unrelated row should remain, got %d rows and %d index rows", left, fts)
+	}
+}
+
+func TestAgyListHidesSubagentsButKeepsOrphans(t *testing.T) {
+	pointTools(t)
+	makeDB(t, filepath.Join(agyHome, "conversation_summaries.db"),
+		`create table conversation_summaries (conversation_id text, title text, preview text, last_modified_time text, workspace_uris text, parent_conversation_id text not null default '')`,
+		`insert into conversation_summaries values ('p', 'parent', '', '', '', ''), ('c', '', '', '', '', 'p'), ('orphan', '', '', '', '', 'gone')`)
+	got := scanAgy()
+	if _, ok := byUUID(got, "p"); !ok || len(got) != 2 {
+		t.Fatalf("want the parent and the orphan, got %v", got)
+	}
+	if _, ok := byUUID(got, "orphan"); !ok {
+		t.Fatal("a subagent whose parent is gone must stay listed so it can be deleted")
 	}
 }

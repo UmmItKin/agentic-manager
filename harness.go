@@ -236,6 +236,9 @@ func agyDir(uris string) string {
 	return u.Path
 }
 
+// scanAgy lists conversations but not the subagent conversations under them:
+// agy makes dozens per task and they have no title. A subagent whose parent is
+// gone is still listed, so it can be deleted.
 func scanAgy() []session {
 	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
 	if db == nil || err != nil {
@@ -243,7 +246,9 @@ func scanAgy() []session {
 	}
 	defer db.Close()
 	rows, err := db.Query(`select conversation_id, coalesce(title,''), coalesce(preview,''),
-		coalesce(last_modified_time,''), coalesce(workspace_uris,'') from conversation_summaries`)
+		coalesce(last_modified_time,''), coalesce(workspace_uris,'') from conversation_summaries
+		where parent_conversation_id = ''
+		or parent_conversation_id not in (select conversation_id from conversation_summaries)`)
 	if err != nil {
 		return nil
 	}

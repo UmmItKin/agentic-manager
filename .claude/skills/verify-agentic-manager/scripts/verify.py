@@ -144,10 +144,10 @@ def seed_fixtures(home):
     (agy / "conversations" / f"{AGY_ID}.db").write_bytes(b"")
     db = sqlite3.connect(agy / "conversation_summaries.db")
     db.execute("create table conversation_summaries (conversation_id text primary key, title text, preview text, "
-               "last_modified_time text, workspace_uris text)")
+               "last_modified_time text, workspace_uris text, parent_conversation_id text not null default '')")
     db.execute("create virtual table conversations_fts using fts5(conversation_id unindexed, title)")
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.000000000+00:00")
-    db.execute("insert into conversation_summaries values (?,?,?,?,?)",
+    db.execute("insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values (?,?,?,?,?)",
                (AGY_ID, "agy fixture", "agy fixture", stamp, json.dumps([f"file://{cwd}"])))
     db.execute("insert into conversations_fts values (?,?)", (AGY_ID, "agy fixture"))
     db.commit()
