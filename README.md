@@ -83,6 +83,7 @@ A move onto a path that already has a project is refused rather than merged.
 ```sh
 just check    # gofmt, vet, test, build
 just run      # build and open the TUI
+just hooks    # once per clone: gofmt check, vet and tests run before every commit
 ```
 
 The UI is a single imperative event loop over [tcell](https://github.com/gdamore/tcell): draw, poll a key, update state, draw again.

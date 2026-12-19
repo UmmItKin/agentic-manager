@@ -23,6 +23,14 @@ vet:
 fmt:
     gofmt -w *.go
 
+# What the pre-commit hook runs: gofmt check, vet, test
+lint:
+    .githooks/pre-commit
+
+# Run lint and tests before every commit (once per clone)
+hooks:
+    git config core.hooksPath .githooks
+
 # Everything to run before a commit
 check: fmt vet test build
 
