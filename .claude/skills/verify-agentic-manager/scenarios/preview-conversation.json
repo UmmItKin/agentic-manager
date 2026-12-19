@@ -3,7 +3,7 @@
   "feature": "preview-conversation",
   "steps": [
     {
-      "wait": "Claude sessions"
+      "wait": "All sessions"
     },
     {
       "type": "/"
@@ -42,7 +42,7 @@
       "key": "ESC"
     },
     {
-      "expect": "✳ Claude sessions"
+      "expect": "✳ All sessions"
     },
     {
       "absent": "✳ preview"

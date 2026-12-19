@@ -1482,7 +1482,7 @@ func (a *app) draw(scr tcell.Screen) {
 		return
 	}
 
-	title, titleStyle := "✳ Claude sessions", styleTitle
+	title, titleStyle := "✳ All sessions", styleTitle
 	if a.tool != 0 {
 		h := harness(a.tool - 1)
 		title, titleStyle = "✳ "+h.String()+" sessions", styleTitle.Foreground(harnessColor(h))

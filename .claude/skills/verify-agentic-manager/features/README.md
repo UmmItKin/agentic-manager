@@ -11,7 +11,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 ## Driving conventions
 
-- Start every scenario by waiting for `Claude sessions`, then filter on a unique id, not on a tool name.
+- Start every scenario by waiting for `All sessions`, then filter on a unique id, not on a tool name.
 - Before any change (`n`, `d`, Enter on a preview) check the filter line and the selected uuid in the footer.
 - Read stored values with `inspect` steps. Do not trust the status line alone.
 - Run every drive through `.claude/skills/verify-agentic-manager/scripts/verify.sh drive <run> <scenario.json>`.

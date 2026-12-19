@@ -20,7 +20,7 @@ Preconditions:
 
 - A run exists and its doctor passes: `.claude/skills/verify-agentic-manager/scripts/verify.sh launch browse-1`, then `.claude/skills/verify-agentic-manager/scripts/verify.sh doctor browse-1`.
 
-- **Open the list.** The scenario waits for the title `Claude sessions`. The result: the list shows the fixture titles `claude fixture one`, `codex fixture thread`, `opencode fixture` and `agy fixture`. Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive browse-1 .claude/skills/verify-agentic-manager/scenarios/browse-sessions.json`.
+- **Open the list.** The scenario waits for the title `All sessions`. The result: the list shows the fixture titles `claude fixture one`, `codex fixture thread`, `opencode fixture` and `agy fixture`. Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive browse-1 .claude/skills/verify-agentic-manager/scenarios/browse-sessions.json`.
 - **Filter.** The scenario presses `/`, types `01f00000` (the Codex id) and presses Enter. The result: the footer reads `filter: 01f00000`, the Codex row stays, and the Claude and agy rows are gone.
 - **Proof.** Snapshots `all-four-tools` and `filtered-codex` are saved under `.verify/evidence/browse-1/browse-sessions-<stamp>/screens/`.
 

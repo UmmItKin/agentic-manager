@@ -20,7 +20,7 @@ Preconditions:
 - A fresh run with a passing doctor: `.claude/skills/verify-agentic-manager/scripts/verify.sh launch preview-1`, then `.claude/skills/verify-agentic-manager/scripts/verify.sh doctor preview-1`.
 
 - **Open a Claude preview.** Filter on `11111111`, check the selected uuid, press Enter. The result: the header `✳ preview` appears and the message `reply to claude fixture one` is shown.
-- **Back to the list.** Press Escape. The result: the header `✳ Claude sessions` returns and `✳ preview` is gone.
+- **Back to the list.** Press Escape. The result: the header `✳ All sessions` returns and `✳ preview` is gone.
 - **OpenCode is refused.** Filter on `ses_fixt`, check the selected id, press Enter. The result: the status reads `opencode sessions: only rename (n) is supported`, and no preview opens.
 - **Run it.** `.claude/skills/verify-agentic-manager/scripts/verify.sh drive preview-1 .claude/skills/verify-agentic-manager/scenarios/preview-conversation.json`. It has 26 steps.
 

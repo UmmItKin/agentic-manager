@@ -3,7 +3,7 @@
   "feature": "delete-session",
   "steps": [
     {
-      "wait": "Claude sessions"
+      "wait": "All sessions"
     },
     {
       "type": "/"

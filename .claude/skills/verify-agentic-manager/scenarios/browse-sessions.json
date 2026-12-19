@@ -3,7 +3,7 @@
   "feature": "browse-sessions",
   "steps": [
     {
-      "wait": "Claude sessions"
+      "wait": "All sessions"
     },
     {
       "expect": "claude fixture one"
