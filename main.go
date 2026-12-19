@@ -266,12 +266,18 @@ func short(uuid string) string {
 	return uuid
 }
 
+// tail keeps the end of a long path, marked with a leading "…", and cuts at a
+// "/" so no folder name is shown half.
 func tail(s string, n int) string {
 	r := []rune(s)
-	if len(r) > n {
-		r = r[len(r)-n:]
+	if len(r) <= n {
+		return s
 	}
-	return string(r)
+	t := string(r[len(r)-(n-1):])
+	if i := strings.Index(t, "/"); i >= 0 {
+		t = t[i:]
+	}
+	return "…" + t
 }
 
 // prettyPath collapses the home directory to "~".

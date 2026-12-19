@@ -526,3 +526,16 @@ func TestTabCyclesTool(t *testing.T) {
 		t.Fatalf("five Tabs should return to all tools, tool=%d rows=%d", a.tool, len(a.view))
 	}
 }
+
+func TestTailCutsAtFolder(t *testing.T) {
+	for in, want := range map[string]string{
+		"acme/agentic-manager":               "acme/agentic-manager",
+		"~/Git/acme-corp/toolbox-project":    "…/acme-corp/toolbox-project",
+		"~/Git/Organizations/billing-portal": "…/billing-portal",
+		"averyveryverylongsinglefoldername1": "…ryverylongsinglefoldername1",
+	} {
+		if got := tail(in, 28); got != want || len([]rune(got)) > 28 {
+			t.Errorf("tail(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
