@@ -510,3 +510,19 @@ func TestCompleteDir(t *testing.T) {
 		}
 	}
 }
+
+func TestTabCyclesTool(t *testing.T) {
+	a := &app{full: []session{{harness: hClaude, uuid: "c"}, {harness: hAgy, uuid: "a"}}}
+	a.applyFilter()
+	tab := tcell.NewEventKey(tcell.KeyTab, 0, 0)
+	a.normalKey(nil, tab)
+	if len(a.view) != 1 || a.view[0].uuid != "c" {
+		t.Fatalf("first Tab should show claude only, got %v", a.view)
+	}
+	for i := 0; i < 4; i++ {
+		a.normalKey(nil, tab)
+	}
+	if a.tool != 0 || len(a.view) != 2 {
+		t.Fatalf("five Tabs should return to all tools, tool=%d rows=%d", a.tool, len(a.view))
+	}
+}

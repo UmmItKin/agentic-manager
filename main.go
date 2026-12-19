@@ -373,6 +373,7 @@ type app struct {
 	cur      int
 	offset   int
 	filter   string
+	tool     int // 0 shows every tool, n shows harness n-1; Tab cycles it
 	input    string
 	mode     mode
 	pending  *session
@@ -393,14 +394,13 @@ func (a *app) reload() {
 }
 
 func (a *app) applyFilter() {
-	if a.filter == "" {
-		a.view = append([]session(nil), a.full...)
-		return
-	}
 	f := strings.ToLower(a.filter)
 	a.view = make([]session, 0, len(a.full))
 	for _, s := range a.full {
-		if strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid+" "+s.harness.String()), f) {
+		if a.tool != 0 && int(s.harness) != a.tool-1 {
+			continue
+		}
+		if f == "" || strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid+" "+s.harness.String()), f) {
 			a.view = append(a.view, s)
 		}
 	}
@@ -501,6 +501,10 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyEnd:
 		a.cur = len(a.view) - 1
 		a.clamp()
+	case tcell.KeyTab:
+		a.tool = (a.tool + 1) % (int(hAgy) + 2)
+		a.cur, a.offset = 0, 0
+		a.applyFilter()
 	case tcell.KeyEsc:
 		return true
 	case tcell.KeyRune:
@@ -1442,7 +1446,11 @@ func (a *app) draw(scr tcell.Screen) {
 		return
 	}
 
-	put(scr, 0, 0, w, styleTitle, "✳ Claude sessions")
+	title := "✳ Claude sessions"
+	if a.tool != 0 {
+		title += " · " + harness(a.tool-1).String()
+	}
+	put(scr, 0, 0, w, styleTitle, title)
 	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
