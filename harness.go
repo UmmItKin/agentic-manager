@@ -39,6 +39,7 @@ var (
 	agyHome       = filepath.Join(homeDir(), ".gemini", "antigravity-cli")
 	errNotFound   = errors.New("session not found in its tool's database")
 	errAgyRunning = errors.New("agy is running; close it before renaming its sessions")
+	errAgyBusy    = errors.New("agy is running; close it before deleting its sessions")
 )
 
 // openDB opens an existing SQLite file. A missing file is not an error: the
@@ -360,4 +361,99 @@ func canRename(s session) error {
 		}
 	}
 	return nil
+}
+
+// deleteAgy (called only while agy is closed) removes an Antigravity conversation and the subagent conversations
+// under it. Rows go first, in one transaction, then the files: a failure in
+// between leaves unlisted files, never a listed conversation with no file. A
+// subagent conversation is refused, because its parent's folder still names it.
+func deleteAgy(s session) (int, error) {
+	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), true)
+	if db == nil || err != nil {
+		return 0, fmt.Errorf("agy database: %v", err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var parent string
+	if err := tx.QueryRow(`select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
+		return 0, errNotFound
+	}
+	if parent != "" {
+		var n int
+		tx.QueryRow(`select count(*) from conversation_summaries where conversation_id = ?`, parent).Scan(&n)
+		if n > 0 {
+			return 0, fmt.Errorf("subagent of %s; delete its parent instead", short(parent))
+		}
+	}
+	ids := []string{s.uuid}
+	for i := 0; i < len(ids); i++ {
+		rows, err := tx.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
+		if err != nil {
+			return 0, err
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+	}
+	for _, id := range ids {
+		if id == "" || filepath.Base(id) != id || id == "." || id == ".." {
+			return 0, fmt.Errorf("refusing odd conversation id %q", id)
+		}
+		for _, q := range []string{
+			`delete from conversation_summaries where conversation_id = ?`,
+			`delete from conversations_fts where conversation_id = ?`,
+			`delete from conversation_parents where conversation_id = ?`,
+		} {
+			if _, err := tx.Exec(q, id); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	var first error
+	for _, id := range ids {
+		for _, p := range []string{
+			filepath.Join(agyHome, "conversations", id+".db"),
+			filepath.Join(agyHome, "conversations", id+".db-wal"),
+			filepath.Join(agyHome, "conversations", id+".db-shm"),
+			filepath.Join(agyHome, "annotations", id+".pbtxt"),
+		} {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) && first == nil {
+				first = err
+			}
+		}
+		if err := os.RemoveAll(filepath.Join(agyHome, "brain", id)); err != nil && first == nil {
+			first = err
+		}
+	}
+	if first != nil {
+		return len(ids), fmt.Errorf("deleted from the list, but some files remain: %w", first)
+	}
+	return len(ids), nil
+}
+
+// agySubagents counts the conversations under id, so the delete dialog can say
+// how many go with it.
+func agySubagents(id string) int {
+	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
+	if db == nil || err != nil {
+		return 0
+	}
+	defer db.Close()
+	var n int
+	db.QueryRow(`with recursive d(id) as (
+		select conversation_id from conversation_summaries where parent_conversation_id = ?
+		union select c.conversation_id from conversation_summaries c join d on c.parent_conversation_id = d.id)
+		select count(*) from d`, id).Scan(&n)
+	return n
 }

@@ -273,3 +273,56 @@ func TestAgyPreviewReadsSearchIndex(t *testing.T) {
 		t.Fatalf("limit should keep the last message, got %v", last)
 	}
 }
+
+func TestAgyDeleteTakesSubagentsAndRefusesChildren(t *testing.T) {
+	pointTools(t)
+	db := filepath.Join(agyHome, "conversation_summaries.db")
+	makeDB(t, db,
+		`create table conversation_summaries (conversation_id text, parent_conversation_id text not null default '')`,
+		`create table conversation_parents (conversation_id text primary key, parent_id text not null)`,
+		`create virtual table conversations_fts using fts5(conversation_id unindexed, title)`,
+		`insert into conversation_summaries values ('p', ''), ('c', 'p'), ('g', 'c'), ('other', '')`,
+		`insert into conversations_fts values ('p', 'x'), ('c', 'x'), ('g', 'x'), ('other', 'x')`)
+	for _, id := range []string{"p", "c", "g", "other"} {
+		for _, f := range []string{
+			filepath.Join(agyHome, "conversations", id+".db"),
+			filepath.Join(agyHome, "brain", id, "note.txt"),
+		} {
+			os.MkdirAll(filepath.Dir(f), 0o755)
+			os.WriteFile(f, []byte("x"), 0o644)
+		}
+	}
+	if n := agySubagents("p"); n != 2 {
+		t.Fatalf("p has 2 conversations under it, counted %d", n)
+	}
+	if _, err := deleteAgy(session{harness: hAgy, uuid: "c"}); err == nil || !strings.Contains(err.Error(), "parent") {
+		t.Fatalf("a subagent conversation must be refused, got %v", err)
+	}
+	n, err := deleteAgy(session{harness: hAgy, uuid: "p"})
+	if err != nil || n != 3 {
+		t.Fatalf("want 3 conversations deleted, got %d, %v", n, err)
+	}
+	for _, id := range []string{"p", "c", "g"} {
+		for _, f := range []string{
+			filepath.Join(agyHome, "conversations", id+".db"),
+			filepath.Join(agyHome, "brain", id),
+		} {
+			if _, err := os.Stat(f); !os.IsNotExist(err) {
+				t.Fatalf("%s should be gone", f)
+			}
+		}
+	}
+	for _, f := range []string{filepath.Join(agyHome, "conversations", "other.db"), filepath.Join(agyHome, "brain", "other")} {
+		if _, err := os.Stat(f); err != nil {
+			t.Fatalf("an unrelated conversation lost %s", f)
+		}
+	}
+	d, _ := sql.Open("sqlite", db)
+	defer d.Close()
+	var left, fts int
+	d.QueryRow(`select count(*) from conversation_summaries`).Scan(&left)
+	d.QueryRow(`select count(*) from conversations_fts`).Scan(&fts)
+	if left != 1 || fts != 1 {
+		t.Fatalf("only the unrelated row should remain, got %d rows and %d index rows", left, fts)
+	}
+}

@@ -384,6 +384,7 @@ type app struct {
 	mode     mode
 	pending  *session
 	confirm  int
+	kids     int // agy subagent conversations that a delete would take with it
 	status   string
 	project  string
 	moveFrom string
@@ -573,9 +574,13 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.mode = modeRename
 			}
 		case 'd':
-			if s, ok := a.selected(); ok && a.claudeOnly(s) {
+			if s, ok := a.selected(); ok && (s.harness == hAgy || a.claudeOnly(s)) {
 				a.pending = &s
 				a.confirm = 0
+				a.kids = 0
+				if s.harness == hAgy {
+					a.kids = agySubagents(s.uuid)
+				}
 				a.mode = modeConfirm
 			}
 		case 'r':
@@ -662,6 +667,21 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 }
 
 func (a *app) deleteSession(s session) {
+	if s.harness == hAgy {
+		if procRunning("agy") {
+			a.status = errAgyBusy.Error()
+			return
+		}
+		n, err := deleteAgy(s)
+		if n > 0 {
+			a.reload()
+			a.status = fmt.Sprintf("deleted %s and %d subagent conversations", short(s.uuid), n-1)
+		}
+		if err != nil {
+			a.status = "delete failed: " + err.Error()
+		}
+		return
+	}
 	side := sidecarDir(s)
 	if err := os.Remove(s.path); err != nil {
 		a.status = "delete failed: " + err.Error()
@@ -1184,6 +1204,9 @@ func (a *app) claudeOnly(s session) bool {
 		return true
 	}
 	a.status = s.harness.String() + " sessions: only rename (n) is supported"
+	if s.harness == hAgy {
+		a.status = "agy sessions: only rename (n), preview and delete (d) are supported"
+	}
 	return false
 }
 
@@ -1648,6 +1671,9 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		{cwd, styleModal, false},
 		{prettyPath(s.path), styleModalDim, false},
 		{"", styleModal, false},
+	}
+	if a.kids > 0 {
+		lines = append(lines[:len(lines)-1], dlgLine{fmt.Sprintf("%d subagent conversations go with it.", a.kids), styleModalDim, false}, lines[len(lines)-1])
 	}
 	for i, opt := range []string{"Delete", "Cancel"} {
 		mark, st := "  ", styleModal

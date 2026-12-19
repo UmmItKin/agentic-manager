@@ -53,7 +53,7 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | `n` | rename (all four tools) |
 | `m` | move the project to another path (Claude only) |
 | `a` | archive (Claude only) |
-| `d` | delete (Claude only, asks first) |
+| `d` | delete (Claude and agy, asks first) |
 | `r` | resume in Claude (Claude only) |
 | `R` | rescan |
 | `q` | quit |
@@ -66,13 +66,14 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | Move | Renames the project folder under `~/.claude/projects/` to the new path's key, so memory comes along, and rewrites the `cwd` paths in its transcripts. Nothing else in a transcript is touched. Your repo folder is not moved. |
 | Archive | Moves the transcript and its `<id>/` folder to `~/.claude/session-archive/<project>/`. Move them back to undo. |
 | Delete | Removes the transcript and its `<id>/` folder. Not reversible. |
+| Delete, Antigravity | Removes the conversation's rows from `conversation_summaries` and `conversations_fts`, then its `conversations/<id>.db`, `brain/<id>/` and `annotations/<id>.pbtxt`. The subagent conversations under it go too, and the dialog says how many. A subagent conversation on its own is refused, and so is any delete while `agy` is running. Not reversible. |
 | Rename, Codex | Appends a `thread_name` record to `~/.codex/session_index.jsonl`, the same record Codex writes. Nothing else changes. |
 | Rename, OpenCode | Sets `title` in `session_v2` and `session` in `~/.local/share/opencode/opencode.db`. `time_updated` is kept, so the session stays in place. |
 | Rename, Antigravity | Sets `title` in `conversation_summaries` and in the search index `conversations_fts` in `~/.gemini/antigravity-cli/conversation_summaries.db`. |
 
 Rename and move are refused while a Claude process is running in that session or project, because a running Claude would overwrite the change or interleave its own writes. Antigravity rename is refused while `agy` is running, for the same reason. Codex and OpenCode are not blocked: Codex only appends to its index, and OpenCode writes its title in one transaction.
 
-Only rename works for the three non-Claude tools. Their other actions are shown as Claude-only rather than touching their files.
+Rename works for the three non-Claude tools, preview and delete also for Antigravity. Their other actions are shown as Claude-only rather than touching their files.
 
 **Checked and not checked:** OpenCode: its own `opencode session list` shows the new title. Codex: `codex resume <name>` did not find a newly renamed session while the Codex app-server was already running. A restart may fix that; it has not been tried. Antigravity: checked on a copy of its database, not in the `agy` interface.
 
