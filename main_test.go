@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
 )
 
 func TestHumanSize(t *testing.T) {
@@ -650,5 +651,32 @@ func TestImportRestoresRefusesOverwriteAndEscapes(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "plain.txt"), []byte("x"), 0o644)
 	if _, _, err := importArchive(filepath.Join(dir, "plain.txt"), dest); err == nil {
 		t.Fatal("a file that is not a .tar.gz must be refused")
+	}
+}
+
+func TestWrapRowsFollowTheScreenAndKeepEveryRune(t *testing.T) {
+	path := "~/Downloads/agentic-manager-bak/claude-6b7f6bc7-20261220.tar.gz_"
+	for _, w := range []int{30, 60, 100, 200} {
+		rows := wrapRows("> ", path, w, styleModal)
+		var joined strings.Builder
+		for _, r := range rows {
+			if got := runewidth.StringWidth(r.text); got > dlgTextWidth(w) {
+				t.Fatalf("w=%d row %q is %d wide, max %d", w, r.text, got, dlgTextWidth(w))
+			}
+			joined.WriteString(strings.TrimPrefix(r.text, "  "))
+		}
+		if strings.TrimPrefix(joined.String(), "> ") != path {
+			// continuation rows carry a 2 space indent that TrimPrefix above removes per row
+			t.Fatalf("w=%d lost text: %q", w, joined.String())
+		}
+	}
+	if n := len(wrapRows("> ", path, 200, styleModal)); n != 1 {
+		t.Fatalf("a wide screen should not wrap a %d char path, got %d rows", len(path), n)
+	}
+	if n := len(wrapRows("> ", path, 40, styleModal)); n < 2 {
+		t.Fatalf("a narrow screen should wrap, got %d rows", n)
+	}
+	if got := wrapWidth("中文中文", 4); len(got) != 2 || got[0] != "中文" {
+		t.Fatalf("wide runes: %q", got)
 	}
 }

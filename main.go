@@ -1260,10 +1260,6 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	if old == "" {
 		old = "(unknown)"
 	}
-	avail := min(w-8, 56) - 8
-	if avail < 8 {
-		avail = 8
-	}
 	np := expandPath(a.input)
 	hint, hintStyle := "-> "+projectKey(np), styleModalDim
 	if strings.TrimSpace(a.input) == "" {
@@ -1279,10 +1275,10 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 		{"Move project", styleModalAccent, false},
 		{"", styleModal, false},
 		{fmt.Sprintf("%d sessions  %s", count, s.project), styleModalDim, false},
-		{"from  " + old, styleModal, false},
-		{"to    > " + tailWidth(a.input, avail) + "_", styleModal, false},
-		{"      " + hint, hintStyle, false},
 	}
+	lines = append(lines, wrapRows("from  ", old, w, styleModal)...)
+	lines = append(lines, wrapRows("to    > ", a.input+"_", w, styleModal)...)
+	lines = append(lines, wrapRows("      ", hint, w, hintStyle)...)
 	if len(a.cands) > 0 {
 		shown := a.cands
 		more := ""
@@ -1809,19 +1805,17 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	if where == "" {
 		where = prettyPath(s.path)
 	}
-	avail := min(w-8, 56) - 3
-	if avail < 8 {
-		avail = 8
-	}
 	lines := []dlgLine{
 		{"Rename session", styleModalAccent, false},
 		{"", styleModal, false},
-		{short(s.uuid) + "  " + where, styleModalDim, false},
-		{"", styleModal, false},
-		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
-		{"", styleModal, false},
-		{"[Enter] Save    [Esc] Cancel", styleModalDim, false},
 	}
+	lines = append(lines, wrapRows("", short(s.uuid)+"  "+where, w, styleModalDim)...)
+	lines = append(lines, dlgLine{"", styleModal, false})
+	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
+	lines = append(lines,
+		dlgLine{"", styleModal, false},
+		dlgLine{"[Enter] Save    [Esc] Cancel", styleModalDim, false},
+	)
 	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
 		put(scr, 0, h-1, w, styleCyan, "rename: "+tailWidth(a.input, w-10)+"_")
 	}
@@ -1833,37 +1827,31 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	if s == nil {
 		return
 	}
-	avail := min(w-8, 56) - 3
-	if avail < 8 {
-		avail = 8
-	}
 	lines := []dlgLine{
 		{"Back up session", styleModalAccent, false},
 		{"", styleModal, false},
-		{short(s.uuid) + "  " + s.harness.String() + "  " + s.title, styleModalDim, false},
-		{"Save as a .tar.gz at this path:", styleModalDim, false},
-		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
-		{"", styleModal, false},
-		{"[Enter] Save    [Tab] Complete folder    [Esc] Cancel", styleModalDim, false},
 	}
+	lines = append(lines, wrapRows("", short(s.uuid)+"  "+s.harness.String()+"  "+s.title, w, styleModalDim)...)
+	lines = append(lines, dlgLine{"Save as a .tar.gz at this path:", styleModalDim, false})
+	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
+	lines = append(lines,
+		dlgLine{"", styleModal, false},
+		dlgLine{"[Enter] Save    [Tab] Complete folder    [Esc] Cancel", styleModalDim, false},
+	)
 	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
 		put(scr, 0, h-1, w, styleCyan, "backup to: "+tailWidth(a.input, w-13)+"_")
 	}
 }
 
 func (a *app) drawImport(scr tcell.Screen, w, h int) {
-	avail := min(w-8, 56) - 3
-	if avail < 8 {
-		avail = 8
-	}
 	lines := []dlgLine{
 		{"Import session backup", styleModalAccent, false},
 		{"", styleModal, false},
 		{"Path of the backup (.tar.gz) to restore:", styleModalDim, false},
-		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
 	}
+	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
 	if a.importErr != "" {
-		lines = append(lines, dlgLine{clip(a.importErr, avail+3), styleModalWarn, false})
+		lines = append(lines, wrapRows("", a.importErr, w, styleModalWarn)...)
 	}
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
@@ -1886,6 +1874,44 @@ func tailWidth(s string, w int) string {
 		i--
 	}
 	return string(r[i:])
+}
+
+// dlgTextWidth is how wide dialog text may be: it grows with the screen up to
+// 80 columns and shrinks with it down to 20.
+func dlgTextWidth(w int) int { return max(20, min(w-8, 80)) }
+
+// wrapWidth cuts s into rows at most w columns wide. It cuts at any rune, so
+// a path with no spaces still wraps.
+func wrapWidth(s string, w int) []string {
+	var rows []string
+	var cur strings.Builder
+	used := 0
+	for _, r := range s {
+		rw := max(runewidth.RuneWidth(r), 1)
+		if used+rw > w && used > 0 {
+			rows = append(rows, cur.String())
+			cur.Reset()
+			used = 0
+		}
+		cur.WriteRune(r)
+		used += rw
+	}
+	return append(rows, cur.String())
+}
+
+// wrapRows draws prefix then text as dialog rows that wrap to the screen. Rows
+// after the first are indented under the text.
+func wrapRows(prefix, text string, w int, style tcell.Style) []dlgLine {
+	pw := runewidth.StringWidth(prefix)
+	var rows []dlgLine
+	for i, part := range wrapWidth(text, max(dlgTextWidth(w)-pw, 4)) {
+		p := strings.Repeat(" ", pw)
+		if i == 0 {
+			p = prefix
+		}
+		rows = append(rows, dlgLine{p + part, style, false})
+	}
+	return rows
 }
 
 func main() {

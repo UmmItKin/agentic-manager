@@ -48,6 +48,18 @@
       "key": "CTRL-U"
     },
     {
+      "type": "~/bk/deep-folder-name/deep-folder-name/deep-folder-name/deep-folder-name/deep-folder-name/end-of-name.tar.gz"
+    },
+    {
+      "expect": "> ~/bk/deep-folder-name"
+    },
+    {
+      "expect": "end-of-name.tar.gz_"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
       "type": "~/bk/one.tar.gz"
     },
     {
