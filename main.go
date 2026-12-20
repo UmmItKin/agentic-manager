@@ -376,26 +376,25 @@ var (
 )
 
 type app struct {
-	full       []session
-	view       []session
-	cur        int
-	offset     int
-	filter     string
-	tool       int // 0 shows every tool, n shows harness n-1; Tab cycles it
-	input      string
-	mode       mode
-	pending    *session
-	confirm    int
-	kids       int // agy subagent conversations that a delete would take with it
-	status     string
-	project    string
-	moveFrom   string
-	importFile string // step 2 of the import dialog: the archive chosen in step 1
-	importErr  string // why Enter did nothing, shown inside the dialog
-	cands      []string
-	preview    []previewLine
-	pvOffset   int
-	pvRows     int
+	full      []session
+	view      []session
+	cur       int
+	offset    int
+	filter    string
+	tool      int // 0 shows every tool, n shows harness n-1; Tab cycles it
+	input     string
+	mode      mode
+	pending   *session
+	confirm   int
+	kids      int // agy subagent conversations that a delete would take with it
+	status    string
+	project   string
+	moveFrom  string
+	importErr string // why Enter did nothing, shown inside the dialog
+	cands     []string
+	preview   []previewLine
+	pvOffset  int
+	pvRows    int
 }
 
 func (a *app) reload() {
@@ -571,7 +570,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.mode = modeMove
 			}
 		case 'i':
-			a.importFile, a.importErr = "", ""
+			a.importErr = ""
 			os.MkdirAll(expandPath(backupDir), 0o755) // so the folder exists and Tab can list it
 			a.input = backupDir + "/"
 			a.mode = modeImport
@@ -1170,12 +1169,12 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 	}
 }
 
-// importKey asks twice: which .tar.gz to import, then which folder to put its
-// files under. Step 1 is a.importFile == "".
+// importKey asks which .tar.gz to import. Backups hold paths relative to the
+// home folder, so the files always go back under ~.
 func (a *app) importKey(ev *tcell.EventKey) {
 	a.importErr = ""
 	if ev.Key() == tcell.KeyTab {
-		a.input, _ = completePath(a.input, a.importFile == "")
+		a.input, _ = completePath(a.input, true)
 		return
 	}
 	accept, cancel := a.editInput(ev)
@@ -1190,26 +1189,21 @@ func (a *app) importKey(ev *tcell.EventKey) {
 			a.status = "cancelled"
 			return
 		}
-		if a.importFile == "" {
-			st, err := os.Stat(expandPath(in))
-			switch {
-			case err != nil:
-				a.importErr = "no such file: " + prettyPath(expandPath(in))
-			case st.IsDir():
-				a.importErr = "that is a folder; press Tab to pick the .tar.gz inside"
-			default:
-				a.importFile, a.input = in, "~"
-			}
+		if st, err := os.Stat(expandPath(in)); err != nil {
+			a.importErr = "no such file: " + prettyPath(expandPath(in))
+			return
+		} else if st.IsDir() {
+			a.importErr = "that is a folder; press Tab to pick the .tar.gz inside"
 			return
 		}
 		a.mode = modeNormal
-		n, agy, err := importArchive(a.importFile, in)
+		n, agy, err := importArchive(in, "~")
 		a.reload()
 		if err != nil {
 			a.status = "import failed: " + err.Error()
 			return
 		}
-		a.status = fmt.Sprintf("imported %d files under %s", n, prettyPath(expandPath(in)))
+		a.status = fmt.Sprintf("imported %d file(s) under ~", n)
 		if agy {
 			a.status += " (agy lists conversations from its database, so those will not show up)"
 		}
@@ -1862,28 +1856,21 @@ func (a *app) drawImport(scr tcell.Screen, w, h int) {
 	if avail < 8 {
 		avail = 8
 	}
-	step, ask, from := "1/2", "Path of the backup (.tar.gz) to import:", ""
-	if a.importFile != "" {
-		step, ask, from = "2/2", "Put its files under this folder (~ restores them in place):", a.importFile
-	}
 	lines := []dlgLine{
-		{"Import session backup  " + step, styleModalAccent, false},
+		{"Import session backup", styleModalAccent, false},
 		{"", styleModal, false},
-		{ask, styleModalDim, false},
+		{"Path of the backup (.tar.gz) to restore:", styleModalDim, false},
 		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
-	}
-	if from != "" {
-		lines = append(lines, dlgLine{"from " + tailWidth(from, avail-5), styleModalDim, false})
 	}
 	if a.importErr != "" {
 		lines = append(lines, dlgLine{clip(a.importErr, avail+3), styleModalWarn, false})
 	}
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
-		dlgLine{"[Enter] Next    [Tab] Complete    [Esc] Cancel", styleModalDim, false},
+		dlgLine{"[Enter] Import    [Tab] Complete    [Esc] Cancel", styleModalDim, false},
 	)
 	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
-		put(scr, 0, h-1, w, styleCyan, "import "+step+": "+tailWidth(a.input, w-14)+"_")
+		put(scr, 0, h-1, w, styleCyan, "import: "+tailWidth(a.input, w-10)+"_")
 	}
 }
 
