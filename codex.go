@@ -58,7 +58,7 @@ func scanCodex() []session {
 			title = n
 		}
 		if title == "" {
-			title = "(no title)"
+			title = noTitle
 		}
 		var size int64
 		if info, err := os.Stat(rollout); err == nil {

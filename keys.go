@@ -8,6 +8,9 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// statusCancelled is the status line after a dialog is cancelled.
+const statusCancelled = "cancelled"
+
 // normalKey handles a key in the session list. It reports true to quit.
 func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	a.status = ""
@@ -112,7 +115,7 @@ func (a *app) askMove() {
 // has something to list.
 func (a *app) askImport() {
 	a.importErr = ""
-	os.MkdirAll(expandPath(backupDir), 0o755)
+	os.MkdirAll(expandPath(backupDir), 0o750)
 	a.input = backupDir + "/"
 	a.mode = modeImport
 }
@@ -144,7 +147,7 @@ func (a *app) askRename() {
 	}
 	a.pending = &s
 	a.input = s.title
-	if s.title == "(no title)" {
+	if s.title == noTitle {
 		a.input = ""
 	}
 	a.mode = modeRename
@@ -199,7 +202,7 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 	cancel := func() {
 		a.pending = nil
 		a.mode = modeNormal
-		a.status = "cancelled"
+		a.status = statusCancelled
 	}
 	switch ev.Key() {
 	case tcell.KeyEsc:
@@ -210,7 +213,7 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 		if a.confirm == 0 {
 			a.deleteSession(*s)
 		} else {
-			a.status = "cancelled"
+			a.status = statusCancelled
 		}
 	case tcell.KeyUp:
 		if a.confirm > 0 {
@@ -273,13 +276,13 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 	case cancel:
 		a.pending = nil
 		a.mode = modeNormal
-		a.status = "cancelled"
+		a.status = statusCancelled
 	case accept:
 		a.pending = nil
 		a.mode = modeNormal
 		title := strings.Join(strings.Fields(a.input), " ")
 		if title == "" {
-			a.status = "cancelled"
+			a.status = statusCancelled
 			return
 		}
 		if err := renameSession(*s, title); err != nil {
@@ -307,12 +310,12 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 	case cancel:
 		a.pending = nil
 		a.mode = modeNormal
-		a.status = "cancelled"
+		a.status = statusCancelled
 	case accept:
 		a.pending = nil
 		a.mode = modeNormal
 		if strings.TrimSpace(a.input) == "" {
-			a.status = "cancelled"
+			a.status = statusCancelled
 			return
 		}
 		dest, n, err := backupSession(*s, a.input)
@@ -336,12 +339,12 @@ func (a *app) importKey(ev *tcell.EventKey) {
 	switch {
 	case cancel:
 		a.mode = modeNormal
-		a.status = "cancelled"
+		a.status = statusCancelled
 	case accept:
 		in := strings.TrimSpace(a.input)
 		if in == "" {
 			a.mode = modeNormal
-			a.status = "cancelled"
+			a.status = statusCancelled
 			return
 		}
 		if st, err := os.Stat(expandPath(in)); err != nil {
@@ -382,12 +385,12 @@ func (a *app) moveKey(ev *tcell.EventKey) {
 	case cancel:
 		a.pending = nil
 		a.mode = modeNormal
-		a.status = "cancelled"
+		a.status = statusCancelled
 	case accept:
 		a.pending = nil
 		a.mode = modeNormal
 		if strings.TrimSpace(a.input) == "" {
-			a.status = "cancelled"
+			a.status = statusCancelled
 			return
 		}
 		newKey, n, err := moveProject(s.project, a.input)

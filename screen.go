@@ -65,7 +65,7 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	x = put(scr, x, y, w, bg(stylePath), fmt.Sprintf("%-24s", tail(proj, 24)))
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
 	titleStyle := styleNormal
-	if s.title == "(no title)" {
+	if s.title == noTitle {
 		titleStyle = styleDim
 	}
 	x = put(scr, x, y, w, bg(titleStyle), s.title)

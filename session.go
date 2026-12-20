@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// noTitle is shown for a session that has no title yet.
+const noTitle = "(no title)"
+
 // session is one conversation of one tool, as the list shows it.
 type session struct {
 	harness harness
@@ -79,7 +82,7 @@ func userText(raw json.RawMessage) string {
 func readMeta(path string) (title, cwd string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "(no title)", ""
+		return noTitle, ""
 	}
 	defer f.Close()
 	var custom, ai, first string
@@ -126,7 +129,7 @@ func readMeta(path string) (title, cwd string) {
 			return t, cwd
 		}
 	}
-	return "(no title)", cwd
+	return noTitle, cwd
 }
 
 // scan lists sessions from every supported tool, newest first. The project
@@ -221,7 +224,7 @@ func sidecarDir(s session) string {
 // archiveSession moves the transcript and its <uuid>/ folder into the archive.
 func archiveSession(s session) (string, error) {
 	dir := filepath.Join(archiveDir, s.project)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
 	dest, suffix := filepath.Join(dir, filepath.Base(s.path)), ""

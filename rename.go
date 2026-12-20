@@ -127,7 +127,7 @@ func renameClaude(s session, title string) error {
 // writeTitleFile atomically writes the sidecar file Claude Code reads the title from.
 func writeTitleFile(s session, title string) error {
 	p := titlePath(s.path)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
 	}
 	b, err := json.Marshal(titleFile{CustomTitle: title, By: "user", At: time.Now().UTC().Format("2006-01-02T15:04:05.000Z")})

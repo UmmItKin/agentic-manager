@@ -44,7 +44,7 @@ var (
 // tool is simply not installed, so it contributes no sessions.
 func openDB(path string, write bool) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
-		return nil, nil
+		return nil, nil //nolint:nilerr // a missing file means the tool is not installed
 	}
 	mode := "mode=ro"
 	if write {
@@ -66,12 +66,12 @@ func openForWrite(tool, path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// between returns the text inside the first open...close pair, or s itself
+// between returns the text inside the first start...end pair, or s itself
 // when the pair is missing.
-func between(s, open, close string) string {
-	if i := strings.Index(s, open); i >= 0 {
-		s = s[i+len(open):]
-		if j := strings.Index(s, close); j >= 0 {
+func between(s, start, end string) string {
+	if i := strings.Index(s, start); i >= 0 {
+		s = s[i+len(start):]
+		if j := strings.Index(s, end); j >= 0 {
 			s = s[:j]
 		}
 	}

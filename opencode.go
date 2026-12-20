@@ -25,7 +25,7 @@ func scanOpenCode() []session {
 			continue
 		}
 		if title == "" {
-			title = "(no title)"
+			title = noTitle
 		}
 		out = append(out, session{
 			harness: hOpenCode, path: openCodeDB, uuid: id, cwd: dir,

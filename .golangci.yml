@@ -1,6 +1,6 @@
 # Run with `just golangci` (needs golangci-lint v2). The list is short on
-# purpose: each linter here has an equivalent that `go vet` and `gopls check`
-# already run clean on this code. Add more one at a time and fix what they find.
+# purpose: every linter here runs clean on this code (checked with golangci-lint
+# 2.16 and staticcheck 2026.2). Add more one at a time and fix what they find.
 version: "2"
 
 linters:
@@ -11,6 +11,9 @@ linters:
     - intrange
     - modernize
     - nolintlint
+    - errorlint
+    - nilerr
+    - revive
 
 formatters:
   enable:

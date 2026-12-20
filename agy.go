@@ -110,7 +110,7 @@ func scanAgy() []session {
 			title = preview
 		}
 		if title == "" {
-			title = "(no title)"
+			title = noTitle
 		}
 		path := filepath.Join(agyHome, "conversations", id+".db")
 		var size int64

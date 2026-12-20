@@ -155,9 +155,9 @@ func moveProject(project, newPath string) (string, int, error) {
 	var changed []savedFile
 	fail := func(cause error) (string, int, error) {
 		if rerr := restore(changed); rerr != nil {
-			return "", 0, fmt.Errorf("could not move (%v), and could not restore the transcripts (%v); check the files under %s", cause, rerr, src)
+			return "", 0, fmt.Errorf("could not move (%w), and could not restore the transcripts (%w); check the files under %s", cause, rerr, src)
 		}
-		return "", 0, fmt.Errorf("could not move (%v); the project and its transcripts are unchanged, so retry the move", cause)
+		return "", 0, fmt.Errorf("could not move (%w); the project and its transcripts are unchanged, so retry the move", cause)
 	}
 	if oldPath != "" {
 		for _, sf := range saved {
