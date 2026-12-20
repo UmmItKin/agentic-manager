@@ -9,7 +9,7 @@ description: Check every ordering of the "move project" operation in agentic-man
 
 - **Promise:** a move either leaves every session of the project pointing at the new path, or leaves everything as it was, so the same move can be retried.
 - **Harm:** a session whose transcript still names the old folder resumes in the wrong place, and a half-moved project cannot be finished from the TUI. Both happen to the user's conversations, not to a test fixture.
-- **Why a test missed it:** the tests in `main_test.go` cover a clean move and the refusals. None made a transcript rewrite fail, so the path after a failed step never ran.
+- **Why a test missed it:** the tests in `move_test.go` cover a clean move and the refusals. None made a transcript rewrite fail, so the path after a failed step never ran.
 
 ## Run it
 
@@ -48,7 +48,7 @@ The earlier `moveProject` renamed the folder first and rewrote the transcripts a
   2. again, move to new: refused: 'that is the project's current path' (target new is the folder's path)
 ```
 
-The fix now in `main.go`:
+The fix now in `move.go`:
 
 - Every transcript is read before anything changes. An unreadable one refuses the move.
 - The transcripts are rewritten first, keeping their original bytes in memory.
@@ -68,7 +68,7 @@ Each part of `model/move_project.py` and `tla/MoveProject.tla` names the code it
 - each transcript rewrite through `replaceCwd` and `writeAtomic`, which may fail; a failed step puts the changed transcripts back through `restore`;
 - the folder rename, which may fail; a failed rename also puts the transcripts back.
 
-Variants: `code` is what `main.go` does now. `renamefirst` is the earlier order, kept so the check keeps proving the finding. `swallow` is the deliberate break. The Python model has all three. The TLA+ model has all three, selected by the `Mode` constant in `tla/MoveProject.cfg`, `tla/MoveProjectRenameFirst.cfg` and `tla/MoveProjectSwallow.cfg`.
+Variants: `code` is what `move.go` does now. `renamefirst` is the earlier order, kept so the check keeps proving the finding. `swallow` is the deliberate break. The Python model has all three. The TLA+ model has all three, selected by the `Mode` constant in `tla/MoveProject.cfg`, `tla/MoveProjectRenameFirst.cfg` and `tla/MoveProjectSwallow.cfg`.
 
 ## What it does not cover
 
@@ -90,7 +90,7 @@ Two models of the same design, on purpose. The Python model runs anywhere with P
 
 ## Coverage and sync
 
-- Covered code: `main.go` functions `moveProject`, `writeAtomic`, `restore`, `replaceCwd`, `projectPath`, `projectKey`, and the TUI entry `moveKey`.
+- Covered code: `moveProject`, `writeAtomic`, `restore` and `replaceCwd` in `move.go`, `projectPath` and `projectKey` in `paths.go`, and the TUI entry `moveKey` in `keys.go`.
 - Witnesses: `move_formal_witness_test.go`.
 - Python model and expectations: `model/move_project.py`, `model/expected.json`.
 - TLA+ model, runner and expectations: `tla/MoveProject.tla`, `tla/MoveProject.cfg`, `tla/MoveProjectRenameFirst.cfg`, `tla/MoveProjectSwallow.cfg`, `model/check_tla.py`, `model/expected_tla.json`.

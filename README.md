@@ -94,3 +94,16 @@ just hooks    # once per clone: gofmt check, vet and tests run before every comm
 ```
 
 The UI is a single imperative event loop over [tcell](https://github.com/gdamore/tcell): draw, poll a key, update state, draw again.
+
+One `main` package, split by job:
+
+| File | Holds |
+| --- | --- |
+| `main.go` | flags and screen setup |
+| `app.go`, `keys.go`, `actions.go` | UI state and the event loop, key handling per mode, what a key does to a session |
+| `screen.go`, `dialog.go`, `preview.go`, `theme.go` | drawing: list rows, modal dialogs, the conversation preview, colors |
+| `session.go`, `paths.go` | the Claude Code session model and scan, path helpers and completion |
+| `rename.go`, `move.go`, `backup.go` | rename, move a project, back up and import |
+| `harness.go`, `codex.go`, `opencode.go`, `agy.go` | the other tools: shared parts, then one file per tool |
+
+Each `_test.go` sits next to the file it covers. `helpers_test.go` builds fake tool databases.

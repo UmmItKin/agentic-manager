@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit-state model of "move project" in agentic-manager (main.go).
+"""Explicit-state model of "move project" in agentic-manager (move.go).
 
 Scope, checked exhaustively: one project folder with two transcripts, a user
 who moves it between two paths, and faults that may hit the folder rename or
@@ -23,7 +23,7 @@ Mapping to the code (function names are stable; check line numbers with grep):
 
 Variants:
 
-  code       what main.go does now: rewrite the transcripts first, rename the
+  code       what move.go does now: rewrite the transcripts first, rename the
              folder last. A failed step puts every changed transcript back, so
              the folder stays at its old path and the move can be retried.
   renamefirst  the earlier order: rename the folder, then rewrite. A failed

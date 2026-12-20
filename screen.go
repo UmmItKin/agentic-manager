@@ -1,0 +1,224 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/mattn/go-runewidth"
+)
+
+// Truncate to a terminal width, counting CJK runes as two columns.
+func clip(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	return runewidth.Truncate(s, w, "")
+}
+
+// put draws text at (x, y), clipped at maxX, and returns the next free column.
+func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
+	for _, r := range clip(text, maxX-x) {
+		w := runewidth.RuneWidth(r)
+		if w < 1 {
+			w = 1
+		}
+		scr.SetContent(x, y, r, nil, style)
+		x += w
+	}
+	return x
+}
+
+func fill(scr tcell.Screen, x, y, maxX int, style tcell.Style) {
+	for ; x < maxX; x++ {
+		scr.SetContent(x, y, ' ', nil, style)
+	}
+}
+
+// drawRow paints one session line, column by column, in the Tokyo Night palette.
+func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
+	bg := func(st tcell.Style) tcell.Style {
+		if selected {
+			return st.Background(colSelBg)
+		}
+		return st
+	}
+	proj := prettyPath(s.cwd)
+	if proj == "" {
+		proj = s.project
+	}
+	mark, markStyle := "  ", styleDim
+	if selected {
+		mark, markStyle = "❯ ", harnessStyle(s.harness)
+	}
+	x := 0
+	x = put(scr, x, y, w, bg(markStyle), mark)
+	x = put(scr, x, y, w, bg(harnessStyle(s.harness)), fmt.Sprintf("%-8s", s.harness.String()))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleID), fmt.Sprintf("%-8s", short(s.uuid)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleDate), fmt.Sprintf("%-16s", s.mtime.Format("2006-01-02 15:04")))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(styleSize), fmt.Sprintf("%6s", humanSize(s.size)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	x = put(scr, x, y, w, bg(stylePath), fmt.Sprintf("%-24s", tail(proj, 24)))
+	x = put(scr, x, y, w, bg(styleNormal), "  ")
+	titleStyle := styleNormal
+	if s.title == "(no title)" {
+		titleStyle = styleDim
+	}
+	x = put(scr, x, y, w, bg(titleStyle), s.title)
+	if selected {
+		fill(scr, x, y, w, styleNormal.Background(colSelBg))
+	}
+}
+
+func (a *app) draw(scr tcell.Screen) {
+	scr.Clear()
+	w, h := scr.Size()
+	if w < 20 || h < 4 {
+		scr.Show()
+		return
+	}
+	if a.mode == modePreview {
+		a.drawPreview(scr, w, h)
+		return
+	}
+
+	title, titleStyle := "✳ All sessions", styleTitle
+	if a.tool != 0 {
+		h := harness(a.tool - 1)
+		title, titleStyle = "✳ "+h.String()+" sessions", styleTitle.Foreground(harnessColor(h))
+	}
+	put(scr, 0, 0, w, titleStyle, title)
+	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
+	put(scr, 0, 1, w, styleHeader, head)
+
+	rows := h - 4
+	if a.cur < a.offset {
+		a.offset = a.cur
+	}
+	if a.cur >= a.offset+rows {
+		a.offset = a.cur - rows + 1
+	}
+	if a.offset > 0 && a.offset > len(a.view)-1 {
+		a.offset = max(len(a.view)-1, 0)
+	}
+
+	for i := 0; i < rows; i++ {
+		idx := a.offset + i
+		if idx >= len(a.view) {
+			break
+		}
+		a.drawRow(scr, 2+i, w, a.view[idx], idx == a.cur)
+	}
+	if len(a.view) == 0 {
+		put(scr, 0, 2, w, styleDim, "no matching sessions")
+	}
+
+	put(scr, 0, h-2, w, styleDim, hint)
+	switch a.mode {
+	case modeFilter:
+		x := put(scr, 0, h-1, w, styleDim, "filter: ")
+		x = put(scr, x, h-1, w, styleYellow, a.input)
+		put(scr, x, h-1, w, styleDim, "_")
+	default:
+		if a.status != "" {
+			put(scr, 0, h-1, w, styleCyan, a.status)
+			break
+		}
+		x := 0
+		if a.filter != "" {
+			x = put(scr, x, h-1, w, styleDim, "filter: ")
+			x = put(scr, x, h-1, w, styleYellow, a.filter)
+			x = put(scr, x, h-1, w, styleDim, "  ")
+		}
+		if s, ok := a.selected(); ok {
+			x = put(scr, x, h-1, w, styleID, s.uuid)
+			x = put(scr, x, h-1, w, styleDim, "  ")
+			p := prettyPath(s.cwd)
+			if p == "" {
+				p = prettyPath(s.path)
+			}
+			put(scr, x, h-1, w, stylePath, p)
+		}
+	}
+	switch a.mode {
+	case modeConfirm:
+		a.drawConfirm(scr, w, h)
+	case modeRename:
+		a.drawRename(scr, w, h)
+	case modeMove:
+		a.drawMove(scr, w, h)
+	case modeBackup:
+		a.drawBackup(scr, w, h)
+	case modeImport:
+		a.drawImport(scr, w, h)
+	}
+	scr.Show()
+}
+
+// dimBackdrop fades everything already drawn. Terminals cannot blur text, so
+// flattening it to one low-contrast colour keeps the focus on the dialog.
+func dimBackdrop(scr tcell.Screen, w, h int) {
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; {
+			str, _, cw := scr.Get(x, y)
+			scr.Put(x, y, str, styleBackdrop)
+			x += max(cw, 1)
+		}
+	}
+}
+
+// tailWidth keeps the end of s that fits in w terminal columns.
+func tailWidth(s string, w int) string {
+	r := []rune(s)
+	used, i := 0, len(r)
+	for i > 0 {
+		rw := max(runewidth.RuneWidth(r[i-1]), 1)
+		if used+rw > w {
+			break
+		}
+		used += rw
+		i--
+	}
+	return string(r[i:])
+}
+
+// dlgTextWidth is how wide dialog text may be: it grows with the screen up to
+// 80 columns and shrinks with it down to 20.
+func dlgTextWidth(w int) int { return max(20, min(w-8, 80)) }
+
+// wrapWidth cuts s into rows at most w columns wide. It cuts at any rune, so
+// a path with no spaces still wraps.
+func wrapWidth(s string, w int) []string {
+	var rows []string
+	var cur strings.Builder
+	used := 0
+	for _, r := range s {
+		rw := max(runewidth.RuneWidth(r), 1)
+		if used+rw > w && used > 0 {
+			rows = append(rows, cur.String())
+			cur.Reset()
+			used = 0
+		}
+		cur.WriteRune(r)
+		used += rw
+	}
+	return append(rows, cur.String())
+}
+
+// wrapRows draws prefix then text as dialog rows that wrap to the screen. Rows
+// after the first are indented under the text.
+func wrapRows(prefix, text string, w int, style tcell.Style) []dlgLine {
+	pw := runewidth.StringWidth(prefix)
+	var rows []dlgLine
+	for i, part := range wrapWidth(text, max(dlgTextWidth(w)-pw, 4)) {
+		p := strings.Repeat(" ", pw)
+		if i == 0 {
+			p = prefix
+		}
+		rows = append(rows, dlgLine{p + part, style, false})
+	}
+	return rows
+}

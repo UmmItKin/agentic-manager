@@ -1,0 +1,243 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type session struct {
+	harness harness
+	project string
+	path    string
+	uuid    string
+	cwd     string
+	mtime   time.Time
+	size    int64
+	title   string
+}
+
+// One JSONL line; the message content is either a string or a list of blocks.
+type jsonLine struct {
+	Type        string `json:"type"`
+	Summary     string `json:"summary"`
+	IsMeta      bool   `json:"isMeta"`
+	Cwd         string `json:"cwd"`
+	CustomTitle string `json:"customTitle"`
+	AITitle     string `json:"aiTitle"`
+	Message     struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+// titleFile is <uuid>/custom-title.json, which Claude Code keeps beside the transcript.
+type titleFile struct {
+	CustomTitle string `json:"customTitle"`
+	By          string `json:"by,omitempty"`
+	At          string `json:"at,omitempty"`
+}
+
+func titlePath(transcript string) string {
+	return filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "custom-title.json")
+}
+
+func userText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) == nil {
+		var parts []string
+		for _, b := range blocks {
+			if b.Type == "text" {
+				parts = append(parts, b.Text)
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+// readMeta returns the display title and the session's first working directory.
+// Like /resume, a custom title wins over an AI title, wherever each one appears;
+// then come the summary and the first user message. Title records sit near the
+// end of the file, so every line is read but only the useful ones are parsed.
+func readMeta(path string) (title, cwd string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "(no title)", ""
+	}
+	defer f.Close()
+	var custom, ai, first string
+	r := bufio.NewReaderSize(f, 1<<20)
+	for i := 0; ; i++ {
+		line, err := r.ReadBytes('\n')
+		isTitle := bytes.HasPrefix(line, []byte(`{"type":"custom-title"`)) ||
+			bytes.HasPrefix(line, []byte(`{"type":"ai-title"`))
+		if isTitle || (i < 300 && (first == "" || cwd == "")) {
+			var o jsonLine
+			if json.Unmarshal(line, &o) == nil {
+				if cwd == "" {
+					cwd = o.Cwd
+				}
+				switch {
+				case o.Type == "custom-title":
+					custom = o.CustomTitle
+				case o.Type == "ai-title":
+					ai = o.AITitle
+				case first != "":
+				case o.Type == "summary":
+					first = o.Summary
+				case o.Type == "user" && !o.IsMeta:
+					t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
+					if !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
+						first = t
+					}
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	if custom == "" {
+		var side titleFile
+		if b, err := os.ReadFile(titlePath(path)); err == nil && json.Unmarshal(b, &side) == nil {
+			custom = side.CustomTitle
+		}
+	}
+	for _, t := range []string{custom, ai, first} {
+		if t != "" {
+			return t, cwd
+		}
+	}
+	return "(no title)", cwd
+}
+
+// scan lists sessions from every supported tool, newest first. The project
+// filter matches a Claude project folder name, or the working directory for
+// the other tools.
+func scan(projectFilter string) []session {
+	out := scanClaude(projectFilter)
+	f := strings.ToLower(projectFilter)
+	for _, src := range []func() []session{scanCodex, scanOpenCode, scanAgy} {
+		for _, s := range src() {
+			if f == "" || strings.Contains(strings.ToLower(s.cwd), f) {
+				out = append(out, s)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].mtime.After(out[j].mtime) })
+	return out
+}
+
+// sameSession reports whether two rows are one session. Other tools keep many
+// sessions in one file, so the path alone does not identify a session.
+func sameSession(a, b session) bool {
+	return a.harness == b.harness && a.uuid == b.uuid && a.path == b.path
+}
+
+// scanClaude reads Claude Code's transcripts under ~/.claude/projects.
+func scanClaude(projectFilter string) []session {
+	entries, err := os.ReadDir(projectsDir)
+	if err != nil {
+		return nil
+	}
+	filter := strings.ToLower(projectFilter)
+	var out []session
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
+			continue
+		}
+		files, err := os.ReadDir(filepath.Join(projectsDir, name))
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			if f.IsDir() || !strings.HasSuffix(f.Name(), ".jsonl") {
+				continue
+			}
+			path := filepath.Join(projectsDir, name, f.Name())
+			info, err := f.Info()
+			if err != nil {
+				continue
+			}
+			title, cwd := readMeta(path)
+			out = append(out, session{
+				project: name,
+				path:    path,
+				uuid:    strings.TrimSuffix(f.Name(), ".jsonl"),
+				cwd:     cwd,
+				mtime:   info.ModTime(),
+				size:    info.Size(),
+				title:   title,
+			})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].mtime.After(out[j].mtime) })
+	return out
+}
+
+func humanSize(n int64) string {
+	if n >= 1<<20 {
+		return fmt.Sprintf("%.1fM", float64(n)/float64(1<<20))
+	}
+	return fmt.Sprintf("%.0fK", float64(n)/1024)
+}
+
+// sidecarDir is <uuid>/, where Claude Code keeps a session's tool results,
+// subagent logs and custom title. It returns "" when the session has none.
+func sidecarDir(s session) string {
+	dir := strings.TrimSuffix(s.path, ".jsonl")
+	if filepath.Base(dir) != s.uuid {
+		return ""
+	}
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return ""
+	}
+	return dir
+}
+
+// archiveSession moves the transcript and its <uuid>/ folder into the archive.
+func archiveSession(s session) (string, error) {
+	dir := filepath.Join(archiveDir, s.project)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	dest, suffix := filepath.Join(dir, filepath.Base(s.path)), ""
+	if _, err := os.Stat(dest); err == nil {
+		suffix = fmt.Sprintf(".%d", time.Now().Unix())
+		dest += suffix
+	}
+	side := sidecarDir(s)
+	if err := os.Rename(s.path, dest); err != nil {
+		return "", err
+	}
+	if side != "" {
+		if err := os.Rename(side, filepath.Join(dir, s.uuid+suffix)); err != nil {
+			return dest, fmt.Errorf("transcript archived, its folder was not: %w", err)
+		}
+	}
+	return dest, nil
+}
+
+func short(uuid string) string {
+	if len(uuid) > 8 {
+		return uuid[:8]
+	}
+	return uuid
+}

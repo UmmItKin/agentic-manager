@@ -1,0 +1,65 @@
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func scanOpenCode() []session {
+	db, err := openDB(openCodeDB, false)
+	if db == nil || err != nil {
+		return nil
+	}
+	defer db.Close()
+	rows, err := db.Query(`select id, coalesce(directory,''), coalesce(title,''), time_updated from session_v2 where parent_id is null`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []session
+	for rows.Next() {
+		var id, dir, title string
+		var updated int64
+		if rows.Scan(&id, &dir, &title, &updated) != nil {
+			continue
+		}
+		if title == "" {
+			title = "(no title)"
+		}
+		out = append(out, session{
+			harness: hOpenCode, path: openCodeDB, uuid: id, cwd: dir,
+			mtime: time.UnixMilli(updated), title: title,
+		})
+	}
+	if rows.Err() != nil {
+		return nil // a half-read list would look complete
+	}
+	return out
+}
+
+// renameOpenCode writes the title to session_v2 (what opencode lists) and to
+// session, which older builds read. time_updated is left alone so the session
+// keeps its place in the list.
+func renameOpenCode(s session, title string) error {
+	db, err := openDB(openCodeDB, true)
+	if db == nil || err != nil {
+		return fmt.Errorf("opencode database: %v", err)
+	}
+	defer db.Close()
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`update session_v2 set title = ? where id = ?`, title, s.uuid)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errNotFound
+	}
+	if _, err := tx.Exec(`update session set title = ? where id = ?`, title, s.uuid); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

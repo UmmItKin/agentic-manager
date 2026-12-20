@@ -22,30 +22,6 @@ func backupDefault(s session) string {
 		fmt.Sprintf("%s-%s-%s.tar.gz", s.harness, short(s.uuid), time.Now().Format("20060102")))
 }
 
-// agyFamily lists a conversation and the subagent conversations under it.
-func agyFamily(id string) []string {
-	ids := []string{id}
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
-	if db == nil || err != nil {
-		return ids
-	}
-	defer db.Close()
-	for i := 0; i < len(ids); i++ {
-		rows, err := db.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
-		if err != nil {
-			break
-		}
-		for rows.Next() {
-			var c string
-			if rows.Scan(&c) == nil {
-				ids = append(ids, c)
-			}
-		}
-		rows.Close()
-	}
-	return ids
-}
-
 // backupRoots are the files and folders that make up a session on disk.
 func backupRoots(s session) ([]string, error) {
 	switch s.harness {
