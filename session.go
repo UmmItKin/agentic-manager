@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -87,7 +87,8 @@ func readMeta(path string) (title, cwd string) {
 		line, err := r.ReadBytes('\n')
 		isTitle := bytes.HasPrefix(line, []byte(`{"type":"custom-title"`)) ||
 			bytes.HasPrefix(line, []byte(`{"type":"ai-title"`))
-		if isTitle || (i < 300 && (first == "" || cwd == "")) {
+		stillLooking := i < 300 && (first == "" || cwd == "")
+		if isTitle || stillLooking {
 			var o jsonLine
 			if json.Unmarshal(line, &o) == nil {
 				if cwd == "" {
@@ -140,7 +141,7 @@ func scan(projectFilter string) []session {
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].mtime.After(out[j].mtime) })
+	slices.SortFunc(out, func(a, b session) int { return b.mtime.Compare(a.mtime) }) // newest first
 	return out
 }
 
@@ -191,7 +192,7 @@ func scanClaude(projectFilter string) []session {
 			})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].mtime.After(out[j].mtime) })
+	slices.SortFunc(out, func(a, b session) int { return b.mtime.Compare(a.mtime) }) // newest first
 	return out
 }
 

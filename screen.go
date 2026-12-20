@@ -16,6 +16,9 @@ func clip(s string, w int) string {
 	return runewidth.Truncate(s, w, "")
 }
 
+// The drawing helpers below take tcell's own arguments (screen, position,
+// style), which is why a few have more than four parameters.
+
 // put draws text at (x, y), clipped at maxX, and returns the next free column.
 func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 	for _, r := range clip(text, maxX-x) {
@@ -114,7 +117,7 @@ func (a *app) drawList(scr tcell.Screen, w, h int) {
 	if a.offset > 0 && a.offset > len(a.view)-1 {
 		a.offset = max(len(a.view)-1, 0)
 	}
-	for i := 0; i < rows; i++ {
+	for i := range rows {
 		idx := a.offset + i
 		if idx >= len(a.view) {
 			break
@@ -177,7 +180,7 @@ func (a *app) drawModal(scr tcell.Screen, w, h int) {
 // dimBackdrop fades everything already drawn. Terminals cannot blur text, so
 // flattening it to one low-contrast colour keeps the focus on the dialog.
 func dimBackdrop(scr tcell.Screen, w, h int) {
-	for y := 0; y < h; y++ {
+	for y := range h {
 		for x := 0; x < w; {
 			str, _, cw := scr.Get(x, y)
 			scr.Put(x, y, str, styleBackdrop)

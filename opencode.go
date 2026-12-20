@@ -42,9 +42,9 @@ func scanOpenCode() []session {
 // session, which older builds read. time_updated is left alone so the session
 // keeps its place in the list.
 func renameOpenCode(s session, title string) error {
-	db, err := openDB(openCodeDB, true)
-	if db == nil || err != nil {
-		return fmt.Errorf("opencode database: %v", err)
+	db, err := openForWrite("opencode", openCodeDB)
+	if err != nil {
+		return err
 	}
 	defer db.Close()
 	tx, err := db.Begin()
@@ -54,13 +54,13 @@ func renameOpenCode(s session, title string) error {
 	defer tx.Rollback()
 	res, err := tx.Exec(`update session_v2 set title = ? where id = ?`, title, s.uuid)
 	if err != nil {
-		return err
+		return fmt.Errorf("renaming in session_v2: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errNotFound
 	}
 	if _, err := tx.Exec(`update session set title = ? where id = ?`, title, s.uuid); err != nil {
-		return err
+		return fmt.Errorf("renaming in session: %w", err)
 	}
 	return tx.Commit()
 }

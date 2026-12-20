@@ -26,7 +26,8 @@ func projectRunning(project, path string) bool {
 		own[strings.TrimSuffix(filepath.Base(f), ".jsonl")] = true
 	}
 	for _, li := range live {
-		if own[li.SessionID] || (path != "" && (li.Cwd == path || strings.HasPrefix(li.Cwd, path+"/"))) {
+		inProject := path != "" && (li.Cwd == path || strings.HasPrefix(li.Cwd, path+"/"))
+		if own[li.SessionID] || inProject {
 			return true
 		}
 	}

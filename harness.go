@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,6 +51,19 @@ func openDB(path string, write bool) (*sql.DB, error) {
 		mode = "mode=rw&_txlock=immediate"
 	}
 	return sql.Open("sqlite", "file:"+path+"?"+mode+"&_pragma=busy_timeout(5000)")
+}
+
+// openForWrite opens a tool's database for a change, with an error that names
+// the tool when the database is missing or cannot be opened.
+func openForWrite(tool, path string) (*sql.DB, error) {
+	db, err := openDB(path, true)
+	if err != nil {
+		return nil, fmt.Errorf("%s database: %w", tool, err)
+	}
+	if db == nil {
+		return nil, fmt.Errorf("%s database not found: %s", tool, prettyPath(path))
+	}
+	return db, nil
 }
 
 // between returns the text inside the first open...close pair, or s itself

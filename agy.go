@@ -18,7 +18,7 @@ import (
 // parent sent it. Tool calls and tool results are left out, as in Claude's
 // preview.
 func readAgy(id string, limit int) []message {
-	if filepath.Base(id) != id {
+	if !isPlainName(id) {
 		return nil
 	}
 	f, err := os.Open(filepath.Join(agyHome, "brain", id, ".system_generated", "logs", "transcript.jsonl"))
@@ -131,9 +131,9 @@ func scanAgy() []session {
 // renameAgy writes the title to conversation_summaries and to the search index
 // (conversations_fts) so search finds the new name too.
 func renameAgy(s session, title string) error {
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), true)
-	if db == nil || err != nil {
-		return fmt.Errorf("agy database: %v", err)
+	db, err := openForWrite("agy", filepath.Join(agyHome, "conversation_summaries.db"))
+	if err != nil {
+		return err
 	}
 	defer db.Close()
 	tx, err := db.Begin()
@@ -143,13 +143,13 @@ func renameAgy(s session, title string) error {
 	defer tx.Rollback()
 	res, err := tx.Exec(`update conversation_summaries set title = ? where conversation_id = ?`, title, s.uuid)
 	if err != nil {
-		return err
+		return fmt.Errorf("renaming in the summary table: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errNotFound
 	}
 	if _, err := tx.Exec(`update conversations_fts set title = ? where conversation_id = ?`, title, s.uuid); err != nil {
-		return err
+		return fmt.Errorf("renaming in the search index: %w", err)
 	}
 	return tx.Commit()
 }
@@ -159,9 +159,9 @@ func renameAgy(s session, title string) error {
 // between leaves unlisted files, never a listed conversation with no file. A
 // subagent conversation also loses its entry in its parent's subagents folder.
 func deleteAgy(s session) (int, error) {
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), true)
-	if db == nil || err != nil {
-		return 0, fmt.Errorf("agy database: %v", err)
+	db, err := openForWrite("agy", filepath.Join(agyHome, "conversation_summaries.db"))
+	if err != nil {
+		return 0, err
 	}
 	defer db.Close()
 	tx, err := db.Begin()
@@ -193,7 +193,7 @@ func deleteAgy(s session) (int, error) {
 // id that is not a plain name is refused, because it is later joined to a path.
 func dropAgyRows(tx *sql.Tx, ids []string) error {
 	for _, id := range ids {
-		if id == "" || filepath.Base(id) != id || id == "." || id == ".." {
+		if !isPlainName(id) {
 			return fmt.Errorf("refusing odd conversation id %q", id)
 		}
 		for _, q := range []string{
@@ -202,7 +202,7 @@ func dropAgyRows(tx *sql.Tx, ids []string) error {
 			`delete from conversation_parents where conversation_id = ?`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
-				return err
+				return fmt.Errorf("deleting conversation %s: %w", short(id), err)
 			}
 		}
 	}
@@ -230,7 +230,7 @@ func removeAgyFiles(ids []string, parent, deleted string) error {
 		}
 		remove(os.RemoveAll(filepath.Join(agyHome, "brain", id)))
 	}
-	if parent != "" && filepath.Base(parent) == parent {
+	if isPlainName(parent) {
 		remove(os.Remove(filepath.Join(agyHome, "brain", parent, ".system_generated", "subagents", deleted+".json")))
 	}
 	return first
@@ -252,7 +252,7 @@ func agyDescendants(q agyQuerier, id string) ([]string, error) {
 	for i := 0; i < len(ids); i++ {
 		rows, err := q.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
 		if err != nil {
-			return ids, err
+			return ids, fmt.Errorf("listing subagent conversations: %w", err)
 		}
 		for rows.Next() {
 			var child string
@@ -260,7 +260,11 @@ func agyDescendants(q agyQuerier, id string) ([]string, error) {
 				ids = append(ids, child)
 			}
 		}
+		err = rows.Err()
 		rows.Close()
+		if err != nil {
+			return ids, fmt.Errorf("listing subagent conversations: %w", err)
+		}
 	}
 	return ids, nil
 }

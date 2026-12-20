@@ -63,10 +63,12 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 }
 
 // dlgLine is one row of a dialog. A selected row is highlighted to the edge.
+// shortcut: dialogs write these as positional literals, one row per line, which
+// reads like the screen; switch to field names if the type grows a field.
 type dlgLine struct {
-	text     string
-	style    tcell.Style
-	selected bool
+	text       string
+	style      tcell.Style
+	isSelected bool
 }
 
 // drawDialog dims the screen and draws a centered, bordered box. It reports
@@ -118,7 +120,7 @@ func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style,
 	}
 	for i, ln := range lines {
 		end := put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
-		if ln.selected {
+		if ln.isSelected {
 			fill(scr, end, y0+1+i, x0+bw-1, ln.style)
 		}
 	}

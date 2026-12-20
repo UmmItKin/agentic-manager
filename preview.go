@@ -11,7 +11,8 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// previewLine is one styled row of the conversation preview.
+// previewLine is one styled row of the conversation preview. Like dlgLine it
+// is written as positional literals.
 type previewLine struct {
 	text  string
 	style tcell.Style
@@ -36,9 +37,11 @@ func readConversation(path string, limit int) []message {
 		line, err := r.ReadString('\n')
 		if line != "" {
 			var o jsonLine
-			if json.Unmarshal([]byte(line), &o) == nil && (o.Type == "user" || o.Type == "assistant") && !o.IsMeta {
+			isTurn := json.Unmarshal([]byte(line), &o) == nil && (o.Type == "user" || o.Type == "assistant") && !o.IsMeta
+			if isTurn {
 				t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
-				if t != "" && !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
+				isNoise := t == "" || strings.HasPrefix(t, "<") || strings.HasPrefix(t, "[Request interrupted")
+				if !isNoise {
 					role := "you"
 					if o.Type == "assistant" {
 						role = "claude"
@@ -183,7 +186,7 @@ func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	if len(a.preview) > 0 {
 		put(scr, 0, 0, w, styleTitle, a.preview[0].text)
 	}
-	for i := 0; i < rows; i++ {
+	for i := range rows {
 		idx := 1 + a.pvOffset + i
 		if idx >= len(a.preview) {
 			break

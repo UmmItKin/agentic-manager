@@ -39,7 +39,7 @@ func backupRoots(s session) ([]string, error) {
 	case hAgy:
 		var roots []string
 		for _, id := range agyFamily(s.uuid) {
-			if filepath.Base(id) != id {
+			if !isPlainName(id) {
 				return nil, fmt.Errorf("refusing odd conversation id %q", id)
 			}
 			c := filepath.Join(agyHome, "conversations", id+".db")
@@ -155,7 +155,8 @@ func openBackup(file string) (*os.File, *tar.Reader, error) {
 // plain relative path, so a crafted archive cannot write outside dest.
 func importTarget(dest, name string) (string, error) {
 	clean := filepath.Clean(name)
-	if name == "" || filepath.IsAbs(name) || clean == ".." || strings.HasPrefix(clean, "../") {
+	leavesDest := clean == ".." || strings.HasPrefix(clean, "../")
+	if name == "" || filepath.IsAbs(name) || leavesDest {
 		return "", fmt.Errorf("unsafe path in the archive: %q", name)
 	}
 	return filepath.Join(dest, clean), nil

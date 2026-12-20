@@ -49,6 +49,13 @@ func prettyPath(p string) string {
 // is not an ASCII letter or digit becomes "-".
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
+// isPlainName reports whether s is a single path element, so joining it to a
+// folder cannot leave that folder. Ids that come from a database are checked
+// with it before they become part of a path.
+func isPlainName(s string) bool {
+	return s != "" && s != "." && s != ".." && filepath.Base(s) == s
+}
+
 // projectKey turns a folder path into the name Claude Code gives its project folder.
 func projectKey(path string) string { return nonAlnum.ReplaceAllString(path, "-") }
 
@@ -98,7 +105,8 @@ func completePath(p string, files bool) (string, []string) {
 	var names []string
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, prefix) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")) {
+		isHidden := strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")
+		if !strings.HasPrefix(name, prefix) || isHidden {
 			continue
 		}
 		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && (files || st.IsDir()) {

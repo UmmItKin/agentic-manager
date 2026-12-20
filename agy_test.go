@@ -153,3 +153,25 @@ func TestAgyListHidesSubagentsButKeepsOrphans(t *testing.T) {
 		t.Fatal("a subagent whose parent is gone must stay listed so it can be deleted")
 	}
 }
+
+func TestChangingAToolThatIsNotInstalledNamesTheTool(t *testing.T) {
+	pointTools(t) // empty folders: no agy or opencode database exists
+	err := renameAgy(session{harness: hAgy, uuid: "x"}, "t")
+	if err == nil || !strings.Contains(err.Error(), "agy database not found") {
+		t.Fatalf("rename without agy: %v", err)
+	}
+	if _, err := deleteAgy(session{harness: hAgy, uuid: "x"}); err == nil || !strings.Contains(err.Error(), "agy database not found") {
+		t.Fatalf("delete without agy: %v", err)
+	}
+	if err := renameOpenCode(session{harness: hOpenCode, uuid: "x"}, "t"); err == nil || !strings.Contains(err.Error(), "opencode database not found") {
+		t.Fatalf("rename without opencode: %v", err)
+	}
+}
+
+func TestIsPlainNameRefusesPathsAndDots(t *testing.T) {
+	for name, want := range map[string]bool{"abc-123": true, "": false, ".": false, "..": false, "a/b": false, "../x": false, "/etc": false} {
+		if got := isPlainName(name); got != want {
+			t.Errorf("isPlainName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
