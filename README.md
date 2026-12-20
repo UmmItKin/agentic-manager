@@ -29,7 +29,7 @@ Each tool has its own color in the list: Claude terracotta, Codex green, OpenCod
 
 ```sh
 git clone https://github.com/UmmItKin/agentic-manager && cd agentic-manager
-just install        # builds and copies agentic-manager to ~/.local/bin
+just install
 ```
 
 Without [just](https://github.com/casey/just):
@@ -41,8 +41,8 @@ go build -o agentic-manager ./cmd/agentic-manager && install -m755 agentic-manag
 ## Usage
 
 ```sh
-agentic-manager              # every project
-agentic-manager -p <name>    # only projects whose folder name contains <name>
+agentic-manager
+agentic-manager -p <name>
 ```
 
 | Key | Action |
@@ -88,9 +88,9 @@ A move onto a path that already has a project is refused rather than merged.
 ## Development
 
 ```sh
-just check    # gofmt, vet, test, build
-just run      # build and open the TUI
-just hooks    # once per clone: gofmt check, vet and tests run before every commit
+just check
+just run
+just hooks
 ```
 
 The UI is a single imperative event loop over [tcell](https://github.com/gdamore/tcell): draw, poll a key, update state, draw again.

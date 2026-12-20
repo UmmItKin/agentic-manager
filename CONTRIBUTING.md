@@ -3,10 +3,10 @@
 ## Build and check
 
 ```sh
-just build     # go build
-just check     # gofmt, go vet, go test, build
-just golangci  # golangci-lint with .golangci.yml (Arch: pacman -S golangci-lint)
-just hooks     # once per clone: run the checks before every commit
+just build
+just check
+just golangci
+just hooks
 ```
 
 The pre-commit hook runs `gofmt`, `go vet`, `golangci-lint` (when installed) and `go test`. A change should leave all of them clean, and `staticcheck ./...` too.
