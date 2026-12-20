@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Run TLC on tla/MoveProject.tla for each configuration and compare the
-invariant verdicts with model/expected_tla.json. Exit 1 on any difference.
-
-The TLA+ tools jar is found in this order:
-  1. $TLA2TOOLS_JAR
-  2. <repo>/.verify/tools/tla2tools.jar
-  3. the newest ~/.cache/*/tla2tools*.jar
-"""
 import glob
 import json
 import os

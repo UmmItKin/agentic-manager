@@ -1,5 +1,4 @@
 #!/bin/sh
-# Lint and test before every commit. Read-only: it never rewrites files.
 set -e
 bad=$(gofmt -l .)
 if [ -n "$bad" ]; then

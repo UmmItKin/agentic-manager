@@ -44,7 +44,7 @@ func newMoveFixture(t *testing.T) moveFix {
 	f.tr = filepath.Join(f.src, "abc.jsonl")
 	mustWrite(t, f.tr, []byte(f.body))
 
-	if err := os.Chmod(f.tr, 0o640); err != nil { //nolint:gosec // the move must keep a group-readable mode
+	if err := os.Chmod(f.tr, 0o640); err != nil {
 		t.Fatal(err)
 	}
 

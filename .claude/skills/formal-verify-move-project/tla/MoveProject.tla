@@ -1,22 +1,9 @@
 ---- MODULE MoveProject ----
-(*
-  TLA+ port of model/move_project.py, for TLC.
-  Code: MoveProject in internal/sessions/move.go. One project folder, two transcripts, a user who
-  moves the folder between two paths. Each transcript rewrite and the folder
-  rename may fail. target records the path of the last move.
-
-  Mode = "code"        what internal/sessions/move.go does now: rewrite first, rename last; a failed
-                       step puts every changed transcript back
-  Mode = "renamefirst" the earlier order: rename, then rewrite; a failed rewrite
-                       leaves the folder at the new path (the finding)
-  Mode = "swallow"     rewrite failures are ignored and the rename still happens
-                       (a deliberate break)
-*)
 EXTENDS Naturals
 
 CONSTANTS Old, New, Mode
 
-Idx == {1, 2}                        \* the two transcripts
+Idx == {1, 2}
 
 VARIABLES folder, cwd, last, target
 vars == <<folder, cwd, last, target>>
@@ -35,48 +22,46 @@ TypeOK ==
   /\ last \in {"none", "ok", "err"}
   /\ target \in {"none", Old, New}
 
-\* The earlier order: the folder is renamed before the transcripts are rewritten.
 MoveRenameFirst(t) ==
   \/ /\ t = folder
      /\ last' = "err"
      /\ UNCHANGED <<folder, cwd>>
-  \/ /\ t /= folder                  \* the folder rename fails
+  \/ /\ t /= folder
      /\ last' = "err"
      /\ UNCHANGED <<folder, cwd>>
-  \/ /\ t /= folder                  \* renamed; nothing points at the folder
+  \/ /\ t /= folder
      /\ ~(\E i \in Idx : cwd[i] = folder)
      /\ folder' = t
      /\ last' = "ok"
      /\ UNCHANGED cwd
-  \/ /\ t /= folder                  \* renamed; each transcript at the folder may fail
+  \/ /\ t /= folder
      /\ \E i \in Idx : cwd[i] = folder
      /\ \E F \in SUBSET {i \in Idx : cwd[i] = folder} :
           /\ folder' = t
           /\ cwd' = [i \in Idx |-> IF cwd[i] = folder /\ i \notin F THEN t ELSE cwd[i]]
           /\ last' = IF F = {} THEN "ok" ELSE "err"
 
-\* The fixed order: rewrite first, rename last, undo everything on any failure.
 MoveRewriteFirst(t) ==
   \/ /\ t = folder
      /\ last' = "err"
      /\ UNCHANGED <<folder, cwd>>
   \/ /\ t /= folder
      /\ \E F \in SUBSET {i \in Idx : cwd[i] = folder} :
-          \/ /\ Mode = "swallow"       \* failures ignored; the rename always runs
+          \/ /\ Mode = "swallow"
              /\ cwd' = [i \in Idx |-> IF cwd[i] = folder /\ i \notin F THEN t ELSE cwd[i]]
              /\ \/ /\ folder' = t
                    /\ last' = "ok"
                 \/ /\ folder' = folder
                    /\ last' = "err"
           \/ /\ Mode = "code"
-             /\ F = {}                 \* every rewrite succeeded
+             /\ F = {}
              /\ cwd' = [i \in Idx |-> IF cwd[i] = folder THEN t ELSE cwd[i]]
-             /\ \/ /\ folder' = t      \* the rename succeeds
+             /\ \/ /\ folder' = t
                    /\ last' = "ok"
-                \/ /\ UNCHANGED <<folder, cwd>>   \* the rename fails; changes put back
+                \/ /\ UNCHANGED <<folder, cwd>>
                    /\ last' = "err"
           \/ /\ Mode = "code"
-             /\ F /= {}                \* a rewrite failed; changes put back
+             /\ F /= {}
              /\ UNCHANGED <<folder, cwd>>
              /\ last' = "err"
 
@@ -88,11 +73,8 @@ Next == \E t \in {Old, New} : Move(t)
 
 Spec == Init /\ [][Next]_vars
 
-\* P1 success-is-complete: a successful move leaves no transcript on another path.
 P1 == (last = "ok") => ~Stale
 
-\* P2 retry-finishes: after a failed move, one more move to the same target can
-\* end with every transcript at that target and a success.
 CanFinish ==
   ENABLED (Move(target) /\ last' = "ok" /\ folder' = target /\ \A i \in Idx : cwd'[i] = target)
 P2 == (last = "err" /\ Stale) => CanFinish

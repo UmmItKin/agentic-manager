@@ -21,7 +21,7 @@ It runs three checks and exits 0 only when all three match their recorded baseli
 
 1. `model/move_project.py --check model/expected.json`: the Python model, every reachable state, for three variants. Stdlib Python only.
 2. `model/check_tla.py`: the TLA+ model `tla/MoveProject.tla`, checked by TLC for three configurations, against `model/expected_tla.json`. TLC comes from the jar named by `TLA2TOOLS_JAR`, else `<repo>/.verify/tools/tla2tools.jar`, else the newest `~/.cache/*/tla2tools*.jar`. Java must be on the PATH.
-3. `go test -tags formalwitness -run TestMoveFormal -count=1 ./internal/sessions`: the witness tests in `internal/sessions/move_formal_witness_test.go`, which run the real `MoveProject` against injected faults. The `formalwitness` tag keeps them out of the normal `go test ./...`.
+3. `go test -run TestMoveFormal -count=1 ./internal/sessions`: the witness tests in `internal/sessions/move_formal_witness_test.go`, which run the real `MoveProject` against injected faults. They also run in the normal `go test ./...`.
 
 ## What is checked
 

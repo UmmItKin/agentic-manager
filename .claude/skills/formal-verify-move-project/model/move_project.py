@@ -1,50 +1,4 @@
 #!/usr/bin/env python3
-"""Explicit-state model of "move project" in agentic-manager (internal/sessions/move.go).
-
-Scope, checked exhaustively: one project folder with two transcripts, a user
-who moves it between two paths, and faults that may hit the folder rename or
-any single transcript rewrite. A bystander project is never touched and is
-not modelled. Unreadable transcripts are not modelled: moveProject refuses the
-whole move before anything changes when one cannot be read.
-
-Mapping to the code (function names are stable; check line numbers with grep):
-
-  user move (moveKey -> moveProject)       target path chosen in the TUI
-  refusal "that is the project's current   moveProject: newKey == project
-    path"                                   -> target == folder
-  from-path (projectPath)                  the path of a transcript whose key
-                                           is the folder's key; "" if none
-  rewrite each transcript (rewriteCwdFile  each transcript whose cwd equals the
-    / replaceCwd)                           from-path becomes the target; a
-                                           failed rewrite leaves it unchanged
-                                           and is counted
-  folder rename (os.Rename)                folder := target; happens last in
-                                           the fixed order, and may fail
-
-Variants:
-
-  code       what internal/sessions/move.go does now: rewrite the transcripts first, rename the
-             folder last. A failed step puts every changed transcript back, so
-             the folder stays at its old path and the move can be retried.
-  renamefirst  the earlier order: rename the folder, then rewrite. A failed
-             rewrite leaves the folder at the new path. This is the finding
-             that the fix removed; it stays here so the check keeps proving it.
-  swallow    the fixed order, but rewrite failures are ignored and the rename
-             still happens (a deliberate break, so the checks are seen to fail).
-
-Properties:
-
-  P1 success-is-complete  a move that reports success leaves every transcript
-                          at the folder's path
-  P2 retry-finishes       after a failed move to T, one more move to T can
-                          finish it: some outcome has the folder at T and every
-                          transcript at T, with success
-  P3 recoverable          from every reachable stale state, some sequence of
-                          moves reaches a state where no transcript is stale
-
-Run: python3 move_project.py            (stdlib only; prints each property)
-     python3 move_project.py --check model/expected.json
-"""
 
 import json
 import sys
@@ -54,7 +8,6 @@ from pathlib import Path
 
 OLD, NEW = "old", "new"
 PATHS = (OLD, NEW)
-# state: (folder, transcript cwds, last result, target of the last move)
 INITIAL = (OLD, (OLD, OLD), "none", None)
 
 
@@ -68,7 +21,6 @@ def stale(state):
 
 
 def outcomes(folder, cwds, t, variant):
-    """Outcomes of one user move to t: list of (folder, cwds, last, description)."""
     if t == folder:
         return [(folder, cwds, "err",
                  f"refused: 'that is the project's current path' (target {t} is the folder's path)")]
@@ -113,8 +65,6 @@ def rewrite_first(folder, cwds, t, variant):
             outs.append((t, new, "ok", f"{failed} rewrite(s) failed but ignored; folder renamed; success"))
             outs.append((folder, new, "err", f"{failed} rewrite(s) failed but ignored; folder rename fails"))
             continue
-        # The fixed order undoes every change when a step fails: the transcripts
-        # and the folder are back as they were, and the move can be retried.
         if failed == 0:
             outs.append((t, new, "ok", f"all {len(idx)} rewrites ok; folder renamed to {t}; success"))
             outs.append((folder, cwds, "err",
@@ -167,7 +117,6 @@ def trace(parent, state, final_label=None):
 
 
 def can_finish(state, variant):
-    """Some outcome of a move to the state's own target leaves everything at that target, with success."""
     t = state[3]
     return any(folder == t and last == "ok" and all(c == t for c in cwds)
                for folder, cwds, last, _ in outcomes(state[0], state[1], t, variant))
@@ -187,7 +136,6 @@ def check(variant):
                         if nxt == bad[0] and "refused" in label), None)
     results["P2 retry-finishes"] = (not bad, bad[0] if bad else None, parent, refusal)
 
-    # P3: every stale state can reach a state with nothing stale.
     goal = [s for s in order if not stale(s)]
     reverse = {s: [] for s in order}
     for s in order:

@@ -23,6 +23,8 @@ const (
 	Agy
 )
 
+var Harnesses = [...]Harness{Claude, Codex, OpenCode, Agy}
+
 func (h Harness) String() string {
 	return [...]string{"claude", "codex", "opencode", "agy"}[h]
 }
@@ -36,9 +38,15 @@ var (
 	ErrAgyBusy    = errors.New("agy is running; close it before deleting its sessions")
 )
 
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+
+	return err == nil
+}
+
 func openDB(path string, write bool) (*sql.DB, error) {
-	if _, err := os.Stat(path); err != nil {
-		return nil, nil //nolint:nilerr // a missing file means the tool is not installed
+	if !fileExists(path) {
+		return nil, nil
 	}
 
 	mode := "mode=ro"

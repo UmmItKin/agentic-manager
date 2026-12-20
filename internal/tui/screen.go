@@ -101,7 +101,7 @@ func (a *app) drawList(scr tcell.Screen, w, h int) {
 	title, titleStyle := "✳ All sessions", styleTitle
 
 	if a.tool != 0 {
-		tool := sessions.Harness(a.tool - 1) //nolint:gosec // a.tool is 1 to 4 here
+		tool := sessions.Harnesses[a.tool-1]
 		title, titleStyle = "✳ "+tool.String()+" sessions", styleTitle.Foreground(harnessColor(tool))
 	}
 

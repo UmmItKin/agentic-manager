@@ -1,7 +1,4 @@
 #!/bin/sh
-# Re-checks the move-project models (Python and TLA+/TLC) and the real-code witnesses.
-# Exit 0: every result matches the recorded baseline (model/expected*.json and the
-# witness tests, which assert the current behaviour). Exit 1: something changed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -16,8 +13,8 @@ echo "== model: TLA+ under TLC (jar from TLA2TOOLS_JAR, .verify/tools, or ~/.cac
 python3 "$skill/model/check_tla.py" || status=1
 
 echo
-echo "== real code: witnesses (build tag formalwitness)"
-cd "$repo" && go test -tags formalwitness -run 'TestMoveFormal' -count=1 ./internal/sessions || status=1
+echo "== real code: witnesses"
+cd "$repo" && go test -run 'TestMoveFormal' -count=1 ./internal/sessions || status=1
 
 echo
 if [ "$status" -eq 0 ]; then

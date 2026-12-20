@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Drive the real agentic-manager TUI in a pseudo-terminal and keep evidence.
-
-  launch  RUN              build the binary, make an isolated HOME, seed fixtures
-  doctor  RUN              read-only check that the run is isolated and usable
-  drive   RUN SCENARIO     run a scenario JSON step by step, saving screens
-  inspect RUN WHAT ARG     read one stored value from the run's HOME (read-only)
-  cleanup RUN              stop what the run started, remove its HOME (keeps evidence)
-
-Everything the TUI reads or writes lives under .verify/runs/RUN/home, because
-the TUI takes its paths from $HOME. The real ~/.claude and friends are never
-opened. Evidence goes to .verify/evidence/RUN and survives cleanup.
-"""
 
 import argparse
 import fcntl
@@ -42,7 +30,6 @@ BIN = VERIFY / "bin" / "agentic-manager-verify"
 ROWS, COLS = 40, 120
 REAL_HOME = Path(os.path.expanduser("~")).resolve()
 
-# Fixture IDs. Scenarios refer to these, so keep them stable.
 CLAUDE_ONE = "11111111-1111-4111-8111-111111111111"
 CLAUDE_TWO = "22222222-2222-4222-8222-222222222222"
 CODEX_ID = "01f00000-0000-7000-8000-000000000001"
@@ -94,15 +81,11 @@ def git_revision():
     return rev + ("-dirty" if dirty else "")
 
 
-# ---------------------------------------------------------------- fixtures
-
 def seed_fixtures(home):
-    """Write one session per tool in the layout each tool expects."""
     demo = home / "demo-project"
     demo.mkdir(parents=True, exist_ok=True)
     cwd = str(demo)
 
-    # Claude Code: a transcript under projects/<encoded cwd>/<uuid>.jsonl
     project = home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", cwd)
     project.mkdir(parents=True, exist_ok=True)
     for uuid, prompt in [(CLAUDE_ONE, "claude fixture one"), (CLAUDE_TWO, "claude fixture two")]:
@@ -110,10 +93,8 @@ def seed_fixtures(home):
             {"type": "user", "cwd": cwd, "message": {"content": prompt}},
             {"type": "assistant", "message": {"content": [{"type": "text", "text": f"reply to {prompt}"}]}},
         ]
-        # Claude Code writes compact JSON, and the move matches "cwd":"..." in that form.
         (project / f"{uuid}.jsonl").write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in lines) + "\n")
 
-    # Codex: state_5.sqlite threads table, plus the rollout file it points at
     codex = home / ".codex"
     codex.mkdir(parents=True, exist_ok=True)
     rollout = codex / "sessions" / "2026" / "12" / "14" / "rollout-fixture.jsonl"
@@ -127,7 +108,6 @@ def seed_fixtures(home):
     db.close()
     (codex / "session_index.jsonl").write_text("")
 
-    # OpenCode: session_v2 (what it lists) and session (older table)
     oc = home / ".local" / "share" / "opencode"
     oc.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(oc / "opencode.db")
@@ -139,7 +119,6 @@ def seed_fixtures(home):
     db.commit()
     db.close()
 
-    # Antigravity: conversation_summaries plus its FTS index and per-conversation db
     agy = home / ".gemini" / "antigravity-cli"
     (agy / "conversations").mkdir(parents=True, exist_ok=True)
     (agy / "conversations" / f"{AGY_ID}.db").write_bytes(b"")
@@ -150,18 +129,13 @@ def seed_fixtures(home):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.000000000+00:00")
     db.execute("insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values (?,?,?,?,?)",
                (AGY_ID, "agy fixture", "agy fixture", stamp, json.dumps([f"file://{cwd}"])))
-    # agy indexes a conversation in several rows (checked on a real database), and a rename must reach all of them.
     for _ in range(2):
         db.execute("insert into conversations_fts values (?,?)", (AGY_ID, "agy fixture"))
     db.commit()
     db.close()
 
 
-# ---------------------------------------------------------------- processes
-
 def agy_running():
-    """True when some agy process is alive. Its rename is refused in that case,
-    so it matters even though the process is not ours."""
     for comm in Path("/proc").glob("[0-9]*/comm"):
         try:
             if comm.read_text().strip() == "agy":
@@ -172,7 +146,6 @@ def agy_running():
 
 
 def process_home(pid):
-    """HOME in a process's environment, or None when the process is gone."""
     try:
         env = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
     except OSError:
@@ -184,13 +157,10 @@ def process_home(pid):
 
 
 class Pty:
-    """One TUI process on a pseudo-terminal, with a terminal emulator to read it."""
 
     def __init__(self, argv, env, cwd):
-        # pty.fork makes the pseudo-terminal the child's controlling terminal.
-        # tcell opens /dev/tty, which fails without one.
         pid, master = pty.fork()
-        if pid == 0:  # child
+        if pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
             os.chdir(cwd)
             os.execve(argv[0], argv, env)
@@ -203,7 +173,6 @@ class Pty:
         self.returncode = None
 
     def poll(self):
-        """Exit code once the child has exited, else None."""
         if self.returncode is None:
             done, status = os.waitpid(self.pid, os.WNOHANG)
             if done:
@@ -235,7 +204,7 @@ class Pty:
                 self.eof = True
                 return
             self.raw.extend(data)
-            if b"\x1b[6n" in data:  # cursor position query: answer it, or tcell waits
+            if b"\x1b[6n" in data:
                 os.write(self.master, b"\x1b[1;1R")
             self.stream.feed(data)
 
@@ -266,8 +235,6 @@ class Pty:
                 self.poll()
         os.close(self.master)
 
-
-# ---------------------------------------------------------------- commands
 
 def cmd_launch(run):
     base, home, state_file = run_paths(run)
@@ -326,7 +293,7 @@ def cmd_inspect(run, what, arg):
 
 
 def read_value(home, what, arg):
-    if what == "path-exists":  # arg is a glob under the run's HOME
+    if what == "path-exists":
         return str(any(home.glob(arg))).lower()
     if what == "claude-exists":
         return str(any(home.glob(f".claude/projects/*/{arg}.jsonl"))).lower()
@@ -337,7 +304,7 @@ def read_value(home, what, arg):
             if '"custom-title"' in line:
                 title = json.loads(line).get("customTitle", title)
         return title
-    if what == "claude-cwd":  # last folder name of the session's first cwd
+    if what == "claude-cwd":
         files = list(home.glob(f".claude/projects/*/{arg}.jsonl"))
         for line in files[0].read_text(errors="replace").splitlines() if files else []:
             if json.loads(line).get("cwd"):
@@ -403,7 +370,6 @@ def cmd_drive(run, scenario_path):
                 record(n, "type", step["type"], True)
                 passed = True
             elif "key" in step:
-                # A name from NAMED_KEYS sends that control key; anything else is a literal character.
                 term.send(NAMED_KEYS.get(step["key"], step["key"].encode()))
                 term.pump(0.4)
                 record(n, "key", step["key"], True)
@@ -476,7 +442,6 @@ def cmd_cleanup(run):
     if not base.exists():
         print(f"nothing to clean for {run!r}")
         return
-    # Stop only processes whose HOME is this run's home. Never match by name.
     for proc in Path("/proc").glob("[0-9]*"):
         pid = int(proc.name)
         if process_home(pid) == str(home):
@@ -490,7 +455,7 @@ def cmd_cleanup(run):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("launch").add_argument("run")
     sub.add_parser("doctor").add_argument("run")
