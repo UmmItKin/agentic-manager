@@ -8,7 +8,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// Truncate to a terminal width, counting CJK runes as two columns.
+// clip truncates s to w terminal columns, counting wide runes as two.
 func clip(s string, w int) string {
 	if w <= 0 {
 		return ""
@@ -22,10 +22,7 @@ func clip(s string, w int) string {
 // put draws text at (x, y), clipped at maxX, and returns the next free column.
 func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 	for _, r := range clip(text, maxX-x) {
-		w := runewidth.RuneWidth(r)
-		if w < 1 {
-			w = 1
-		}
+		w := max(runewidth.RuneWidth(r), 1)
 		scr.SetContent(x, y, r, nil, style)
 		x += w
 	}

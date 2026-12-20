@@ -21,7 +21,7 @@ func TestConfirmDimsBackdrop(t *testing.T) {
 	for _, prefix := range []string{"", "a"} {
 		s := session{uuid: "12345678", cwd: "/work", path: "/p", title: prefix + strings.Repeat("中", 40)}
 		a := &app{mode: modeConfirm, pending: &s}
-		for i := 0; i < 26; i++ {
+		for range 26 {
 			a.view = append(a.view, s)
 		}
 		a.draw(scr)
@@ -30,8 +30,8 @@ func TestConfirmDimsBackdrop(t *testing.T) {
 			t.Fatalf("backdrop cell = %q, dimmed = %v", str, st == styleBackdrop)
 		}
 		borders := 0
-		for y := 0; y < 30; y++ {
-			for x := 0; x < 100; x++ {
+		for y := range 30 {
+			for x := range 100 {
 				if str, st, _ := scr.Get(x, y); str == "│" && st == styleBorder {
 					borders++
 					if _, _, cw := scr.Get(x-1, y); cw == 2 {
@@ -65,7 +65,7 @@ func TestRenameDialogDraws(t *testing.T) {
 	a.draw(scr)
 
 	var screen strings.Builder
-	for y := 0; y < 30; y++ {
+	for y := range 30 {
 		for x := 0; x < 100; x++ {
 			str, _, cw := scr.Get(x, y)
 			screen.WriteString(str)
@@ -104,7 +104,7 @@ func TestMoveDialogDraws(t *testing.T) {
 	a.draw(scr)
 
 	var screen strings.Builder
-	for y := 0; y < 30; y++ {
+	for y := range 30 {
 		for x := 0; x < 100; x++ {
 			str, _, cw := scr.Get(x, y)
 			screen.WriteString(str)

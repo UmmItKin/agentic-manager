@@ -24,7 +24,8 @@ type session struct {
 	title   string
 }
 
-// One JSONL line; the message content is either a string or a list of blocks.
+// jsonLine is one line of a transcript. Message content is either a string or
+// a list of blocks.
 type jsonLine struct {
 	Type        string `json:"type"`
 	Summary     string `json:"summary"`

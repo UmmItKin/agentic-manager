@@ -70,10 +70,7 @@ func wrap(text string, width int) []string {
 	for len(runes) > 0 {
 		w, i := 0, 0
 		for i < len(runes) {
-			rw := runewidth.RuneWidth(runes[i])
-			if rw < 1 {
-				rw = 1
-			}
+			rw := max(runewidth.RuneWidth(runes[i]), 1)
 			if w+rw > width {
 				break
 			}
@@ -91,10 +88,7 @@ func wrap(text string, width int) []string {
 
 // buildPreview reads the end of the session's conversation and wraps it to the screen width.
 func buildPreview(s session, width int) []previewLine {
-	w := width - 3
-	if w < 10 {
-		w = 10
-	}
+	w := max(width-3, 10)
 	out := []previewLine{{fmt.Sprintf("✳ preview  %s  %s", short(s.uuid), s.title), styleTitle}}
 	out = append(out, previewLine{"", styleNormal})
 	var msgs []message
@@ -166,10 +160,7 @@ func (a *app) previewScroll(d int) {
 
 // clampPreview keeps the body (everything after the header line) in range.
 func (a *app) clampPreview() {
-	maxOff := len(a.preview) - 1 - a.pvRows
-	if maxOff < 0 {
-		maxOff = 0
-	}
+	maxOff := max(len(a.preview)-1-a.pvRows, 0)
 	if a.pvOffset < 0 {
 		a.pvOffset = 0
 	}

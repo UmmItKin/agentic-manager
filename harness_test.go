@@ -75,7 +75,7 @@ func TestListShowsEveryToolWithItsName(t *testing.T) {
 	a := &app{full: list, view: list}
 	a.draw(scr)
 	var screen strings.Builder
-	for y := 0; y < 20; y++ {
+	for y := range 20 {
 		for x := 0; x < 120; x++ {
 			str, _, cw := scr.Get(x, y)
 			screen.WriteString(str)

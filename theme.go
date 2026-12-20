@@ -20,7 +20,6 @@ var (
 	colModalBg = tcell.NewHexColor(0x16161e)
 
 	styleNormal = tcell.StyleDefault.Background(colBg).Foreground(colFg)
-	styleBold   = styleNormal.Bold(true)
 	styleDim    = styleNormal.Foreground(colComment)
 	styleHeader = styleNormal.Foreground(colComment)
 	styleTitle  = styleNormal.Foreground(colAccent).Bold(true)
@@ -29,7 +28,6 @@ var (
 	styleYellow = styleNormal.Foreground(colYellow)
 	styleSize   = styleNormal.Foreground(colGreen)
 	stylePath   = styleNormal.Foreground(colPurple)
-	styleAccent = styleNormal.Foreground(colAccent)
 	styleCyan   = styleNormal.Foreground(colCyan)
 	styleRed    = styleNormal.Foreground(colRed).Bold(true)
 	styleUser   = styleNormal.Foreground(colCyan).Bold(true)

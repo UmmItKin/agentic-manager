@@ -45,8 +45,8 @@ func prettyPath(p string) string {
 	return p
 }
 
-// projectKey is how Claude Code names a project folder: every character that
-// is not an ASCII letter or digit becomes "-".
+// nonAlnum matches every character Claude Code replaces with "-" when it names
+// a project folder after a path: anything but an ASCII letter or digit.
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // isPlainName reports whether s is a single path element, so joining it to a

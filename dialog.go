@@ -86,10 +86,7 @@ func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style,
 	if inner < 20 {
 		inner = 20
 	}
-	bw := inner + 4
-	if bw > w {
-		bw = w
-	}
+	bw := min(inner+4, w)
 	bh := len(lines) + 2
 	if w < 24 || h < bh+2 {
 		return false
