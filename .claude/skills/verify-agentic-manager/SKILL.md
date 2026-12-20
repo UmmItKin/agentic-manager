@@ -60,6 +60,7 @@ The scenarios in `scenarios/` and what they cover:
 - `rename-session.json`: rename for Claude, Codex and OpenCode, with a store check after each.
 - `rename-agy.json`: rename for Antigravity. Needs no `agy` process running.
 - `rename-agy-refused.json`: the refusal while an `agy` process runs.
+- `move-project.json`: the `m` dialog re-points a Claude project at a new path, with a store check that the folder and the transcript's cwd moved.
 - `preview-conversation.json`: the Claude preview, Escape back, and the refusal for OpenCode.
 - `delete-session.json`: the confirm menu, cancel, and delete.
 

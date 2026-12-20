@@ -110,7 +110,8 @@ def seed_fixtures(home):
             {"type": "user", "cwd": cwd, "message": {"content": prompt}},
             {"type": "assistant", "message": {"content": [{"type": "text", "text": f"reply to {prompt}"}]}},
         ]
-        (project / f"{uuid}.jsonl").write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+        # Claude Code writes compact JSON, and the move matches "cwd":"..." in that form.
+        (project / f"{uuid}.jsonl").write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in lines) + "\n")
 
     # Codex: state_5.sqlite threads table, plus the rollout file it points at
     codex = home / ".codex"
@@ -336,6 +337,12 @@ def read_value(home, what, arg):
             if '"custom-title"' in line:
                 title = json.loads(line).get("customTitle", title)
         return title
+    if what == "claude-cwd":  # last folder name of the session's first cwd
+        files = list(home.glob(f".claude/projects/*/{arg}.jsonl"))
+        for line in files[0].read_text(errors="replace").splitlines() if files else []:
+            if json.loads(line).get("cwd"):
+                return os.path.basename(json.loads(line)["cwd"])
+        return ""
     if what == "codex-index":
         name = ""
         index = home / ".codex" / "session_index.jsonl"

@@ -1,0 +1,63 @@
+{
+  "name": "move-project",
+  "feature": "move-project",
+  "steps": [
+    {
+      "wait": "All sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "11111111"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 11111111"
+    },
+    {
+      "expect": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "key": "m"
+    },
+    {
+      "expect": "Move project"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/moved-demo"
+    },
+    {
+      "expect": "moved-demo"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "moved to"
+    },
+    {
+      "inspect": "path-exists",
+      "arg": ".claude/projects/*moved-demo/11111111-1111-4111-8111-111111111111.jsonl",
+      "equals": "true"
+    },
+    {
+      "inspect": "path-exists",
+      "arg": ".claude/projects/*demo-project/11111111-1111-4111-8111-111111111111.jsonl",
+      "equals": "false"
+    },
+    {
+      "inspect": "claude-cwd",
+      "arg": "11111111-1111-4111-8111-111111111111",
+      "equals": "moved-demo"
+    }
+  ]
+}

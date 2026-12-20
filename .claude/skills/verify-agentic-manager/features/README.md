@@ -33,4 +33,5 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Browse sessions](./browse-sessions.md) covers the list of all four tools and the `/` filter.
 - [Rename session](./rename-session.md) covers renaming in each tool, and the refusal while `agy` runs.
 - [Preview conversation](./preview-conversation.md) covers the Claude preview and the refusal for the other tools.
+- [Move project](./move-project.md) covers the `m` dialog that re-points a Claude project at a new path.
 - [Delete session](./delete-session.md) covers the confirm menu, cancel, and delete.
