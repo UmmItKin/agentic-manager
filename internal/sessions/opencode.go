@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// scanOpenCode lists the top-level sessions in OpenCode's database.
 func scanOpenCode() []Session {
 	db, err := openDB(openCodeDB, false)
 	if db == nil || err != nil {
@@ -42,15 +41,12 @@ func scanOpenCode() []Session {
 	}
 
 	if rows.Err() != nil {
-		return nil // a half-read list would look complete
+		return nil
 	}
 
 	return out
 }
 
-// renameOpenCode writes the title to session_v2 (what opencode lists) and to
-// session, which older builds read. time_updated is left alone so the session
-// keeps its place in the list.
 func renameOpenCode(s Session, title string) error {
 	db, err := openForWrite("opencode", openCodeDB)
 	if err != nil {

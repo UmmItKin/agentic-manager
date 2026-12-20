@@ -2,10 +2,6 @@
 
 package sessions
 
-// Witnesses for the move-project model in .claude/skills/formal-verify-move-project.
-// They run the real MoveProject against a fault and check what the model predicts.
-// Run with: go test -tags formalwitness -run TestMoveFormal -count=1 .
-
 import (
 	"os"
 	"path/filepath"
@@ -13,7 +9,6 @@ import (
 	"testing"
 )
 
-// moveFixture makes one project with two transcripts at oldPath.
 func moveFixture(t *testing.T) (oldPath, newPath, oldKey string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,18 +33,12 @@ func moveFixture(t *testing.T) (oldPath, newPath, oldKey string) {
 	return oldPath, newPath, oldKey
 }
 
-// TestMoveFormalFailureIsUndone is the fixed behaviour of P2. A move that fails
-// on one transcript puts every changed transcript back, leaves the folder at its
-// old path, and a retry finishes once the fault is gone. Before the fix, the
-// folder was renamed first and the retry was refused as the current path.
 func TestMoveFormalFailureIsUndone(t *testing.T) {
 	oldPath, newPath, oldKey := moveFixture(t)
 	newKey := ProjectKey(newPath)
 	a := filepath.Join(ProjectsDir, oldKey, "a.jsonl")
 	b := filepath.Join(ProjectsDir, oldKey, "b.jsonl")
 
-	// The fault: b.jsonl can be read, but its temporary rewrite file cannot be
-	// written, because a directory has that name. So b's rewrite fails.
 	tmp := b + ".mv.tmp"
 	if err := os.Mkdir(tmp, 0o755); err != nil {
 		t.Fatal(err)
@@ -72,12 +61,10 @@ func TestMoveFormalFailureIsUndone(t *testing.T) {
 		t.Fatal("the folder reached the new path after a failed move")
 	}
 
-	// Retry while the fault is still there: it fails again, and nothing moves.
 	if _, _, err := MoveProject(oldKey, newPath); err == nil {
 		t.Fatal("retry with the fault still present succeeded")
 	}
 
-	// Remove the fault. The retry finishes and rewrites both transcripts.
 	if err := os.Remove(tmp); err != nil {
 		t.Fatal(err)
 	}
@@ -98,9 +85,6 @@ func TestMoveFormalFailureIsUndone(t *testing.T) {
 	}
 }
 
-// TestMoveFormalSuccessIsComplete: a move that reports success leaves no
-// transcript of the project at the old path. This is the property a broken
-// MoveProject (one that ignores rewrite failures) would violate.
 func TestMoveFormalSuccessIsComplete(t *testing.T) {
 	oldPath, newPath, oldKey := moveFixture(t)
 	newKey, n, err := MoveProject(oldKey, newPath)
@@ -118,8 +102,6 @@ func TestMoveFormalSuccessIsComplete(t *testing.T) {
 	}
 }
 
-// TestMoveFormalUnreadableRefused: a transcript that cannot be read refuses the
-// whole move before anything changes.
 func TestMoveFormalUnreadableRefused(t *testing.T) {
 	oldPath, newPath, oldKey := moveFixture(t)
 	b := filepath.Join(ProjectsDir, oldKey, "b.jsonl")

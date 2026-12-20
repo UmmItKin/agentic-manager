@@ -10,7 +10,6 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// clip truncates s to w terminal columns, counting wide runes as two.
 func clip(s string, w int) string {
 	if w <= 0 {
 		return ""
@@ -19,10 +18,6 @@ func clip(s string, w int) string {
 	return runewidth.Truncate(s, w, "")
 }
 
-// The drawing helpers below take tcell's own arguments (screen, position,
-// style), which is why a few have more than four parameters.
-
-// put draws text at (x, y), clipped at maxX, and returns the next free column.
 func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 	for _, r := range clip(text, maxX-x) {
 		w := max(runewidth.RuneWidth(r), 1)
@@ -33,14 +28,12 @@ func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 	return x
 }
 
-// fill paints blanks in style from x up to maxX.
 func fill(scr tcell.Screen, x, y, maxX int, style tcell.Style) {
 	for ; x < maxX; x++ {
 		scr.SetContent(x, y, ' ', nil, style)
 	}
 }
 
-// drawRow paints one session line, column by column, in the Tokyo Night palette.
 func (a *app) drawRow(scr tcell.Screen, y, w int, s sessions.Session, selected bool) {
 	bg := func(st tcell.Style) tcell.Style {
 		if selected {
@@ -84,7 +77,6 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s sessions.Session, selected b
 	}
 }
 
-// draw paints one frame: the list or the preview, then the footer and any dialog.
 func (a *app) draw(scr tcell.Screen) {
 	scr.Clear()
 
@@ -105,8 +97,6 @@ func (a *app) draw(scr tcell.Screen) {
 	scr.Show()
 }
 
-// drawList draws the title, the column header and the visible rows, and
-// scrolls so the cursor stays on screen.
 func (a *app) drawList(scr tcell.Screen, w, h int) {
 	title, titleStyle := "✳ All sessions", styleTitle
 
@@ -148,8 +138,6 @@ func (a *app) drawList(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawFooter draws the key hint and, below it, the filter being typed, a
-// status message, or the selected session's id and folder.
 func (a *app) drawFooter(scr tcell.Screen, w, h int) {
 	put(scr, 0, h-2, w, styleDim, hint)
 
@@ -187,7 +175,6 @@ func (a *app) drawFooter(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawModal draws the dialog of the current mode over the list, if it has one.
 func (a *app) drawModal(scr tcell.Screen, w, h int) {
 	switch a.mode {
 	case modeConfirm:
@@ -201,12 +188,9 @@ func (a *app) drawModal(scr tcell.Screen, w, h int) {
 	case modeImport:
 		a.drawImport(scr, w, h)
 	default:
-		// the list needs no dialog
 	}
 }
 
-// dimBackdrop fades everything already drawn. Terminals cannot blur text, so
-// flattening it to one low-contrast colour keeps the focus on the dialog.
 func dimBackdrop(scr tcell.Screen, w, h int) {
 	for y := range h {
 		for x := 0; x < w; {
@@ -217,7 +201,6 @@ func dimBackdrop(scr tcell.Screen, w, h int) {
 	}
 }
 
-// tailWidth keeps the end of s that fits in w terminal columns.
 func tailWidth(s string, w int) string {
 	r := []rune(s)
 
@@ -235,12 +218,8 @@ func tailWidth(s string, w int) string {
 	return string(r[i:])
 }
 
-// dlgTextWidth is how wide dialog text may be: it grows with the screen up to
-// 80 columns and shrinks with it down to 20.
 func dlgTextWidth(w int) int { return max(20, min(w-8, 80)) }
 
-// wrapWidth cuts s into rows at most w columns wide. It cuts at any rune, so
-// a path with no spaces still wraps.
 func wrapWidth(s string, w int) []string {
 	var (
 		rows []string
@@ -266,8 +245,6 @@ func wrapWidth(s string, w int) []string {
 	return append(rows, cur.String())
 }
 
-// wrapRows draws prefix then text as dialog rows that wrap to the screen. Rows
-// after the first are indented under the text.
 func wrapRows(prefix, text string, w int, style tcell.Style) []dlgLine {
 	pw := runewidth.StringWidth(prefix)
 
@@ -285,8 +262,6 @@ func wrapRows(prefix, text string, w int, style tcell.Style) []dlgLine {
 	return rows
 }
 
-// tail keeps the end of a long path, marked with a leading "…", and cuts at a
-// "/" so no folder name is shown half.
 func tail(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {

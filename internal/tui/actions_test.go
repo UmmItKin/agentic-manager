@@ -45,7 +45,7 @@ func TestResumeDir(t *testing.T) {
 	if got := resumeDir(sessions.Session{Project: key, CWD: workProj}); got != workProj {
 		t.Fatalf("matching cwd: %q", got)
 	}
-	// A transcript that started in a subfolder falls back to the project's own path.
+
 	mustMkdir(t, filepath.Join(dir, key))
 	mustWrite(t, filepath.Join(dir, key, "a.jsonl"),
 		[]byte(`{"type":"user","cwd":"/work/proj","message":{"content":"x"}}`+"\n"))

@@ -15,8 +15,6 @@ const (
 	moveNewPath = "/new/place"
 )
 
-// moveFix is a project folder with one transcript, one subagent transcript and
-// the per-session files that must travel with it.
 type moveFix struct {
 	key, src, tr, body string
 	mt                 time.Time
@@ -64,7 +62,6 @@ func newMoveFixture(t *testing.T) moveFix {
 func TestMoveProjectRefusals(t *testing.T) {
 	f := newMoveFixture(t)
 
-	// A live session in the project blocks the move and leaves it untouched.
 	live := fmt.Sprintf(`{"pid":%d,"sessionId":"abc","cwd":"/old/proj"}`, os.Getpid())
 	mustWrite(t, filepath.Join(sessionsDir, "1.json"), []byte(live))
 
@@ -84,7 +81,6 @@ func TestMoveProjectRefusals(t *testing.T) {
 		t.Fatal("moving onto the same path was accepted")
 	}
 
-	// An existing project for the target path is never merged into.
 	mustMkdir(t, filepath.Join(ProjectsDir, ProjectKey("/third")))
 
 	if _, _, err := MoveProject(f.key, "/third"); err == nil {

@@ -11,18 +11,14 @@ import (
 	"time"
 )
 
-// errRunning is why a Claude session cannot be renamed from here while it runs.
 var errRunning = errors.New("session is running; rename it inside Claude with /rename")
 
-// liveSession is a running Claude process, as recorded in its file in the
-// sessions folder.
 type liveSession struct {
 	PID       int    `json:"pid"`
 	SessionID string `json:"sessionId"`
 	Cwd       string `json:"cwd"`
 }
 
-// liveSessions lists the Claude Code processes registered under ~/.claude/sessions.
 func liveSessions() []liveSession {
 	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
 
@@ -47,9 +43,6 @@ func liveSessions() []liveSession {
 	return out
 }
 
-// isRunning reports whether a live Claude Code process owns the session. A
-// running Claude keeps its title in memory and writes it back on exit, so
-// touching its transcript would be undone or interleave with its writes.
 func isRunning(uuid string) bool {
 	for _, li := range liveSessions() {
 		if li.SessionID == uuid {
@@ -60,7 +53,6 @@ func isRunning(uuid string) bool {
 	return false
 }
 
-// titleRecord is a title line in the transcript, in Claude Code's own key order.
 type titleRecord struct {
 	Type        string `json:"type"`
 	CustomTitle string `json:"customTitle,omitempty"`
@@ -68,11 +60,6 @@ type titleRecord struct {
 	SessionID   string `json:"sessionId"`
 }
 
-// Rename sets a user title in the session's own tool. The caller checks
-// canRename first; this checks that the title is not empty. For Claude it
-// records the title the way /rename does: custom-title and agent-name lines are
-// appended to the transcript, plus <uuid>/custom-title.json. The file's
-// modification time is kept, so a rename does not count as activity.
 func Rename(s Session, title string) error {
 	title = strings.Join(strings.Fields(title), " ")
 	if title == "" {
@@ -95,9 +82,6 @@ func Rename(s Session, title string) error {
 	}
 }
 
-// renameClaude appends the title records to the transcript, keeping its
-// modification time so the list order does not change, then writes the sidecar
-// title file.
 func renameClaude(s Session, title string) error {
 	info, err := os.Stat(s.Path)
 	if err != nil {
@@ -137,12 +121,11 @@ func renameClaude(s Session, title string) error {
 		return werr
 	}
 
-	_ = os.Chtimes(s.Path, info.ModTime(), info.ModTime()) // keeps the list order, so a failure is harmless
+	_ = os.Chtimes(s.Path, info.ModTime(), info.ModTime())
 
 	return writeTitleFile(s, title)
 }
 
-// writeTitleFile atomically writes the sidecar file Claude Code reads the title from.
 func writeTitleFile(s Session, title string) error {
 	p := titlePath(s.Path)
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {

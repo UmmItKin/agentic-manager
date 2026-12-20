@@ -47,7 +47,6 @@ func TestWrapRowsFollowTheScreenAndKeepEveryRune(t *testing.T) {
 		}
 
 		if strings.TrimPrefix(joined.String(), "> ") != path {
-			// continuation rows carry a 2 space indent that TrimPrefix above removes per row
 			t.Fatalf("w=%d lost text: %q", w, joined.String())
 		}
 	}

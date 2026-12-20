@@ -20,7 +20,7 @@ func TestBackupWritesSessionAndSidecarRelativeToHome(t *testing.T) {
 
 	s := Session{Path: src, UUID: "s1"}
 
-	dest := filepath.Join(dir, "out", "nested", "b") // no suffix: ".tar.gz" is added
+	dest := filepath.Join(dir, "out", "nested", "b")
 
 	got, n, err := Backup(s, dest)
 	if err != nil || n != 2 || !strings.HasSuffix(got, "b.tar.gz") {
@@ -60,7 +60,6 @@ func TestBackupWritesSessionAndSidecarRelativeToHome(t *testing.T) {
 	}
 }
 
-// writeTestTar writes a .tar.gz holding the given name to body pairs.
 func writeTestTar(t *testing.T, path string, files map[string]string) {
 	t.Helper()
 
@@ -102,7 +101,6 @@ func TestImportRestoresFilesAndRefusesToOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Round trip into an empty folder: the files come back with their content.
 	out := filepath.Join(dir, "restore")
 
 	n, _, err := Import(arc, out)
@@ -128,7 +126,6 @@ func TestImportRestoresFilesAndRefusesToOverwrite(t *testing.T) {
 		t.Fatalf("restored transcript = %q", got)
 	}
 
-	// A second import into the same folder would overwrite, so it changes nothing.
 	if _, _, err := Import(arc, out); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("overwrite must be refused, got %v", err)
 	}
@@ -137,7 +134,6 @@ func TestImportRestoresFilesAndRefusesToOverwrite(t *testing.T) {
 func TestImportRefusesEscapesAndNonArchives(t *testing.T) {
 	dir := t.TempDir()
 
-	// An entry that climbs out of the destination is refused before anything is written.
 	evil := filepath.Join(dir, "evil.tar.gz")
 	writeTestTar(t, evil, map[string]string{"ok.txt": "a", "../escape.txt": "b"})
 

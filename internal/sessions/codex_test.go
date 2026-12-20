@@ -29,7 +29,6 @@ func TestCodexTitleAndRename(t *testing.T) {
 		t.Fatalf("empty title = %q", b.Title)
 	}
 
-	// Rename through the same entry point the TUI uses; spaces are collapsed.
 	if err := Rename(Session{Harness: Codex, UUID: "bbb"}, "  New  中文 & <name> "); err != nil {
 		t.Fatal(err)
 	}

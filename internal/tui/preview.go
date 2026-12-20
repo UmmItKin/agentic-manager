@@ -9,14 +9,11 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// previewLine is one styled row of the conversation preview. Like dlgLine it
-// is written as positional literals.
 type previewLine struct {
 	text  string
 	style tcell.Style
 }
 
-// wrap breaks text into lines of at most width terminal columns.
 func wrap(text string, width int) []string {
 	if width < 1 {
 		width = 1
@@ -48,7 +45,6 @@ func wrap(text string, width int) []string {
 	return lines
 }
 
-// buildPreview reads the end of the session's conversation and wraps it to the screen width.
 func buildPreview(s sessions.Session, width int) []previewLine {
 	w := max(width-3, 10)
 	out := []previewLine{{fmt.Sprintf("✳ preview  %s  %s", sessions.ShortID(s.UUID), s.Title), styleTitle}}
@@ -81,7 +77,6 @@ func buildPreview(s sessions.Session, width int) []previewLine {
 	return out
 }
 
-// previewKeys and previewRunes map keys to a scroll step.
 var (
 	previewKeys = map[tcell.Key]int{
 		tcell.KeyUp: -1, tcell.KeyDown: 1, tcell.KeyPgUp: -10, tcell.KeyPgDn: 10,
@@ -90,13 +85,11 @@ var (
 	previewRunes = map[rune]int{'k': -1, 'j': 1, 'g': moveTop, 'G': moveBottom}
 )
 
-// moveTop and moveBottom are the scroll steps that jump to either end.
 const (
 	moveTop    = -1 << 30
 	moveBottom = 1 << 30
 )
 
-// previewKey scrolls the preview and closes it on Esc, Enter or q.
 func (a *app) previewKey(ev *tcell.EventKey) {
 	key := ev.Key()
 	if key == tcell.KeyEsc || key == tcell.KeyEnter || (key == tcell.KeyRune && ev.Rune() == 'q') {
@@ -115,13 +108,11 @@ func (a *app) previewKey(ev *tcell.EventKey) {
 	}
 }
 
-// previewScroll scrolls the preview by d rows, within its length.
 func (a *app) previewScroll(d int) {
 	a.pvOffset += d
 	a.clampPreview()
 }
 
-// clampPreview keeps the body (everything after the header line) in range.
 func (a *app) clampPreview() {
 	maxOff := max(len(a.preview)-1-a.pvRows, 0)
 	if a.pvOffset < 0 {
@@ -133,7 +124,6 @@ func (a *app) clampPreview() {
 	}
 }
 
-// drawPreview draws the preview over the whole screen.
 func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	rows := h - 2
 	a.pvRows = rows

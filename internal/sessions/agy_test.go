@@ -31,8 +31,6 @@ func TestAgyRenameUpdatesSearchIndex(t *testing.T) {
 		t.Fatalf("workspace or time not parsed: %+v", c1)
 	}
 
-	// renameAgy, not renameSession: the real agy may be running, and that
-	// check belongs to canRename, not to this SQL test.
 	if err := renameAgy(Session{Harness: Agy, UUID: "c1"}, "Renamed lab"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +88,6 @@ func TestAgyPreviewReadsTranscript(t *testing.T) {
 	}
 }
 
-// agyFamilyFixture seeds a parent p with a subagent c, whose own subagent is
-// g, and an unrelated conversation, with their files. It returns the summary
-// database path.
 func agyFamilyFixture(t *testing.T) string {
 	t.Helper()
 	pointTools(t)
@@ -118,7 +113,6 @@ func agyFamilyFixture(t *testing.T) string {
 	return db
 }
 
-// requireGone fails the test when a conversation's database or brain folder remains.
 func requireGone(t *testing.T, ids ...string) {
 	t.Helper()
 
@@ -202,7 +196,7 @@ func TestAgyListHidesSubagentsButKeepsOrphans(t *testing.T) {
 }
 
 func TestChangingAToolThatIsNotInstalledNamesTheTool(t *testing.T) {
-	pointTools(t) // empty folders: no agy or opencode database exists
+	pointTools(t)
 
 	err := renameAgy(Session{Harness: Agy, UUID: "x"}, "t")
 	if err == nil || !strings.Contains(err.Error(), "agy database not found") {

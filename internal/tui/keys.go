@@ -10,10 +10,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// statusCancelled is the status line after a dialog is cancelled.
 const statusCancelled = "cancelled"
 
-// normalKey handles a key in the session list. It reports true to quit.
 func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	a.status = ""
 
@@ -37,13 +35,11 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyRune:
 		return a.runeKey(scr, ev.Rune())
 	default:
-		// other keys do nothing
 	}
 
 	return false
 }
 
-// listActions maps a letter key in the session list to what it does.
 var listActions = map[rune]func(*app){
 	'j': func(a *app) { a.move(1) },
 	'k': func(a *app) { a.move(-1) },
@@ -65,7 +61,6 @@ var listActions = map[rune]func(*app){
 	},
 }
 
-// runeKey handles a letter key in the session list. It reports true to quit.
 func (a *app) runeKey(scr tcell.Screen, r rune) bool {
 	if r == 'q' {
 		return true
@@ -86,13 +81,11 @@ func (a *app) runeKey(scr tcell.Screen, r rune) bool {
 	return false
 }
 
-// last moves the cursor to the final session.
 func (a *app) last() {
 	a.cur = len(a.view) - 1
 	a.clamp()
 }
 
-// askPreview opens the conversation preview. Claude and agy have one.
 func (a *app) askPreview(scr tcell.Screen) {
 	s, ok := a.selected()
 	if !ok || (s.Harness != sessions.Agy && !a.claudeOnly(s)) {
@@ -105,7 +98,6 @@ func (a *app) askPreview(scr tcell.Screen) {
 	a.mode = modePreview
 }
 
-// askMove opens the move dialog unless a session of the project is running.
 func (a *app) askMove() {
 	s, ok := a.selected()
 	if !ok || !a.claudeOnly(s) {
@@ -124,17 +116,14 @@ func (a *app) askMove() {
 	a.mode = modeMove
 }
 
-// askImport opens the import dialog on the backup folder, creating it so Tab
-// has something to list.
 func (a *app) askImport() {
 	a.importErr = ""
 
-	_ = os.MkdirAll(sessions.ExpandPath(sessions.BackupDir), 0o750) // a failure shows when the archive is saved
+	_ = os.MkdirAll(sessions.ExpandPath(sessions.BackupDir), 0o750)
 	a.input = sessions.BackupDir + "/"
 	a.mode = modeImport
 }
 
-// askBackup opens the backup dialog, or says why this session cannot be backed up.
 func (a *app) askBackup() {
 	s, ok := a.selected()
 	if !ok {
@@ -151,7 +140,6 @@ func (a *app) askBackup() {
 	a.mode = modeBackup
 }
 
-// askRename opens the rename dialog, or says why this session cannot be renamed.
 func (a *app) askRename() {
 	s, ok := a.selected()
 	if !ok {
@@ -173,8 +161,6 @@ func (a *app) askRename() {
 	a.mode = modeRename
 }
 
-// askDelete opens the delete confirmation. For agy it counts the subagent
-// conversations that go with the session.
 func (a *app) askDelete() {
 	s, ok := a.selected()
 	if !ok || (s.Harness != sessions.Agy && !a.claudeOnly(s)) {
@@ -192,7 +178,6 @@ func (a *app) askDelete() {
 	a.mode = modeConfirm
 }
 
-// filterKey edits the list filter. Enter applies it and Esc drops what was typed.
 func (a *app) filterKey(ev *tcell.EventKey) {
 	switch ev.Key() {
 	case tcell.KeyEnter:
@@ -212,12 +197,9 @@ func (a *app) filterKey(ev *tcell.EventKey) {
 	case tcell.KeyRune:
 		a.input += string(ev.Rune())
 	default:
-		// other keys do nothing
 	}
 }
 
-// confirmKey handles the delete confirmation. Enter takes the highlighted
-// choice, y deletes at once, and Esc, n or q cancel.
 func (a *app) confirmKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -250,32 +232,25 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 			a.cancelConfirm()
 		}
 	default:
-		// other keys do nothing
 	}
 }
 
-// pick moves the choice in the confirm dialog by delta, staying on the two
-// buttons.
 func (a *app) pick(delta int) {
 	a.confirm = max(0, min(1, a.confirm+delta))
 }
 
-// cancelConfirm closes the confirm dialog without deleting.
 func (a *app) cancelConfirm() {
 	a.pending = nil
 	a.mode = modeNormal
 	a.status = statusCancelled
 }
 
-// confirmDelete closes the confirm dialog and deletes s.
 func (a *app) confirmDelete(s sessions.Session) {
 	a.pending = nil
 	a.mode = modeNormal
 	a.deleteSession(s)
 }
 
-// editInput applies one key to the one-line text field in a.input and
-// reports whether the key accepted or cancelled the edit.
 func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
 	switch ev.Key() {
 	case tcell.KeyEnter:
@@ -292,13 +267,11 @@ func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
 	case tcell.KeyRune:
 		a.input += string(ev.Rune())
 	default:
-		// other keys do nothing
 	}
 
 	return false, false
 }
 
-// renameKey edits the new title. Enter renames the session and Esc cancels.
 func (a *app) renameKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -332,7 +305,6 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 	}
 }
 
-// backupKey edits the backup path. Enter writes the archive and Esc cancels.
 func (a *app) backupKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -370,8 +342,6 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 	}
 }
 
-// importKey asks which .tar.gz to import. Backups hold paths relative to the
-// home folder, so the files always go back under ~.
 func (a *app) importKey(ev *tcell.EventKey) {
 	a.importErr = ""
 	if ev.Key() == tcell.KeyTab {
@@ -418,7 +388,6 @@ func (a *app) importKey(ev *tcell.EventKey) {
 	}
 }
 
-// moveKey edits the new project path. Enter moves the project and Esc cancels.
 func (a *app) moveKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {

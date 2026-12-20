@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// renameFixture points the live-session folder at an empty temporary one and
-// writes a one-line transcript with no trailing newline, so the new records
-// must not glue onto that line.
 func renameFixture(t *testing.T) (string, Session) {
 	t.Helper()
 
@@ -86,7 +83,6 @@ func TestRenameWritesSidecarThatAloneIsEnough(t *testing.T) {
 		t.Fatalf("sidecar content = %s", b)
 	}
 
-	// The sidecar is enough when the transcript carries no custom title.
 	mustWrite(t, p, []byte(`{"type":"user","message":{"content":"prompt"}}`+"\n"))
 
 	if title, _ := readMeta(p); title != renamedTitle {

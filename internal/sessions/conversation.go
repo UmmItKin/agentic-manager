@@ -7,14 +7,11 @@ import (
 	"strings"
 )
 
-// Message is one turn of a conversation, with who said it.
 type Message struct {
 	Role string
 	Text string
 }
 
-// parseTurn reads one transcript line as a spoken turn. Meta records, tool
-// output and empty lines are not turns.
 func parseTurn(line string) (Message, bool) {
 	var o jsonLine
 
@@ -36,7 +33,6 @@ func parseTurn(line string) (Message, bool) {
 	return Message{Role: role, Text: t}, true
 }
 
-// readConversation collects the last limit text messages of a session.
 func readConversation(path string, limit int) []Message {
 	f, err := os.Open(path)
 	if err != nil {
@@ -62,7 +58,6 @@ func readConversation(path string, limit int) []Message {
 	return lastMessages(msgs, limit)
 }
 
-// lastMessages keeps the last limit messages, or all of them when limit is 0.
 func lastMessages(msgs []Message, limit int) []Message {
 	if limit > 0 && len(msgs) > limit {
 		return msgs[len(msgs)-limit:]
@@ -71,8 +66,6 @@ func lastMessages(msgs []Message, limit int) []Message {
 	return msgs
 }
 
-// Conversation reads the last limit spoken messages of a session from its
-// tool's files. The tools that keep no transcript give none.
 func Conversation(s Session, limit int) []Message {
 	if s.Harness == Agy {
 		return readAgy(s.UUID, limit)

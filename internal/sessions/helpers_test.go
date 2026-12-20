@@ -8,10 +8,8 @@ import (
 	"testing"
 )
 
-// workProj is the project folder most fixtures claim to belong to.
 const workProj = "/work/proj"
 
-// makeDB creates a SQLite file with the given statements, as a tool would.
 func makeDB(t *testing.T, path string, stmts ...string) {
 	t.Helper()
 
@@ -32,7 +30,6 @@ func makeDB(t *testing.T, path string, stmts ...string) {
 	}
 }
 
-// pointTools sends every tool's home to an empty temporary folder.
 func pointTools(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -59,7 +56,6 @@ func byUUID(list []Session, uuid string) (Session, bool) {
 	return Session{}, false
 }
 
-// mustMkdir creates a folder tree for a test, or fails the test.
 func mustMkdir(t *testing.T, path string) {
 	t.Helper()
 
@@ -68,7 +64,6 @@ func mustMkdir(t *testing.T, path string) {
 	}
 }
 
-// mustWrite writes a fixture file for a test, or fails the test.
 func mustWrite(t *testing.T, path string, data []byte) {
 	t.Helper()
 
@@ -77,7 +72,6 @@ func mustWrite(t *testing.T, path string, data []byte) {
 	}
 }
 
-// countRows runs a query that returns one integer, or fails the test.
 func countRows(t *testing.T, db *sql.DB, query string) int {
 	t.Helper()
 

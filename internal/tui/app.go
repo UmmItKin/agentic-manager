@@ -9,10 +9,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// hint is the key help line under the list.
 const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  b backup  i import  m move  d delete  r resume  R refresh  q quit"
 
-// mode says which keys and which dialog are active.
 type mode int
 
 const (
@@ -26,37 +24,34 @@ const (
 	modeImport
 )
 
-// app is the whole UI state: the sessions, the cursor, and the state of the open dialog.
 type app struct {
 	full      []sessions.Session
 	view      []sessions.Session
 	cur       int
 	offset    int
 	filter    string
-	tool      int // 0 shows every tool, n shows harness n-1; Tab cycles it
+	tool      int
 	input     string
 	mode      mode
 	pending   *sessions.Session
 	confirm   int
-	kids      int // agy subagent conversations that a delete would take with it
+	kids      int
 	status    string
 	project   string
 	moveFrom  string
-	importErr string // why Enter did nothing, shown inside the dialog
+	importErr string
 	cands     []string
 	preview   []previewLine
 	pvOffset  int
 	pvRows    int
 }
 
-// reload rescans every tool and reapplies the filter.
 func (a *app) reload() {
 	a.full = sessions.Scan(a.project)
 	a.applyFilter()
 	a.clamp()
 }
 
-// applyFilter rebuilds the visible list from the text filter and the tool filter.
 func (a *app) applyFilter() {
 	f := strings.ToLower(a.filter)
 
@@ -72,8 +67,6 @@ func (a *app) applyFilter() {
 	}
 }
 
-// nextTool moves to the next tool that has sessions, or back to all, so Tab
-// never lands on a tool that is not installed.
 func (a *app) nextTool() {
 	for n := 0; n <= int(sessions.Agy)+1; n++ {
 		a.tool = (a.tool + 1) % (int(sessions.Agy) + 2)
@@ -89,7 +82,6 @@ func (a *app) nextTool() {
 	}
 }
 
-// clamp keeps the cursor and scroll offset inside the visible list.
 func (a *app) clamp() {
 	if len(a.view) == 0 {
 		a.cur = 0
@@ -105,7 +97,6 @@ func (a *app) clamp() {
 	}
 }
 
-// selected returns the session under the cursor, if the list is not empty.
 func (a *app) selected() (sessions.Session, bool) {
 	if a.cur < 0 || a.cur >= len(a.view) {
 		return sessions.Session{}, false
@@ -114,13 +105,11 @@ func (a *app) selected() (sessions.Session, bool) {
 	return a.view[a.cur], true
 }
 
-// move moves the cursor by d rows.
 func (a *app) move(d int) {
 	a.cur += d
 	a.clamp()
 }
 
-// remove drops a session from the list without rescanning.
 func (a *app) remove(s sessions.Session) {
 	for i := range a.full {
 		if sessions.SameSession(a.full[i], s) {
@@ -133,7 +122,6 @@ func (a *app) remove(s sessions.Session) {
 	a.clamp()
 }
 
-// run draws the screen and handles events until a key asks to quit.
 func (a *app) run(scr tcell.Screen) {
 	scr.HideCursor()
 
@@ -151,7 +139,6 @@ func (a *app) run(scr tcell.Screen) {
 	}
 }
 
-// key handles one key event; it returns true when the UI should quit.
 func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	if ev.Key() == tcell.KeyCtrlC {
 		return true
@@ -184,9 +171,6 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	}
 }
 
-// Run opens the screen and runs the UI until the user quits. Only project
-// folders whose name contains projectFilter are listed. It fails when there is
-// nothing to list or the terminal cannot be opened.
 func Run(projectFilter string) error {
 	a := &app{project: projectFilter}
 	a.reload()

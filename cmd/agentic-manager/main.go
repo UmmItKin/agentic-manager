@@ -1,6 +1,3 @@
-// Command agentic-manager is a terminal UI to browse, preview, rename, move,
-// back up and delete the sessions of Claude Code, Codex, OpenCode and
-// Antigravity.
 package main
 
 import (
@@ -11,7 +8,6 @@ import (
 	"github.com/UmmItKin/agentic-manager/internal/tui"
 )
 
-// main reads the flags and runs the UI.
 func main() {
 	var projectFilter string
 	flag.StringVar(&projectFilter, "p", "", "only project folders whose name contains this text")

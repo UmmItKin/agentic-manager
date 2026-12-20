@@ -5,9 +5,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// Tokyo Night dark palette with a Claude-style terracotta accent.
 var (
-	colBg      = tcell.ColorDefault // the terminal's own background, so a blurred or transparent window shows through
+	colBg      = tcell.ColorDefault
 	colFg      = tcell.NewHexColor(0xc0caf5)
 	colComment = tcell.NewHexColor(0x565f89)
 	colBlue    = tcell.NewHexColor(0x7aa2f7)
@@ -44,8 +43,6 @@ var (
 	styleBorder     = styleModalBg.Foreground(colRed)
 )
 
-// harnessColor is each tool's own brand colour: Claude terracotta, Codex
-// green, OpenCode orange-yellow, Antigravity (Gemini) blue.
 func harnessColor(h sessions.Harness) tcell.Color {
 	return [...]tcell.Color{
 		sessions.Claude:   colAccent,
@@ -55,7 +52,6 @@ func harnessColor(h sessions.Harness) tcell.Color {
 	}[h]
 }
 
-// harnessStyle is the bold style in a tool's brand color.
 func harnessStyle(h sessions.Harness) tcell.Style {
 	return styleNormal.Foreground(harnessColor(h)).Bold(true)
 }

@@ -13,11 +13,6 @@ import (
 	"time"
 )
 
-// readAgy collects the last limit messages of an Antigravity conversation from
-// brain/<id>/.system_generated/logs/transcript.jsonl, one JSON step per line.
-// You and agy's replies are kept, and for a subagent conversation the task its
-// parent sent it. Tool calls and tool results are left out, as in Claude's
-// preview.
 func readAgy(id string, limit int) []Message {
 	if !isPlainName(id) {
 		return nil
@@ -47,8 +42,6 @@ func readAgy(id string, limit int) []Message {
 	return lastMessages(msgs, limit)
 }
 
-// parseAgyStep reads one transcript step as a spoken message. Tool calls and
-// tool results are not messages.
 func parseAgyStep(line string) (Message, bool) {
 	var o struct {
 		Type    string `json:"type"`
@@ -77,7 +70,6 @@ func parseAgyStep(line string) (Message, bool) {
 	return Message{role, text}, role != "" && text != ""
 }
 
-// agyTime parses the "2026-12-13 15:34:47.412695491+00:00" stamps agy writes.
 func agyTime(s string) time.Time {
 	t, err := time.Parse("2006-01-02 15:04:05.999999999-07:00", s)
 	if err != nil {
@@ -87,7 +79,6 @@ func agyTime(s string) time.Time {
 	return t
 }
 
-// agyDir turns the first workspace URI (file:///path) into a plain path.
 func agyDir(uris string) string {
 	var list []string
 	if json.Unmarshal([]byte(uris), &list) != nil || len(list) == 0 {
@@ -102,9 +93,6 @@ func agyDir(uris string) string {
 	return u.Path
 }
 
-// scanAgy lists conversations but not the subagent conversations under them:
-// agy makes dozens per task and they have no title. A subagent whose parent is
-// gone is still listed, so it can be deleted.
 func scanAgy() []Session {
 	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
 	if db == nil || err != nil {
@@ -151,14 +139,12 @@ func scanAgy() []Session {
 	}
 
 	if rows.Err() != nil {
-		return nil // a half-read list would look complete
+		return nil
 	}
 
 	return out
 }
 
-// renameAgy writes the title to conversation_summaries and to the search index
-// (conversations_fts) so search finds the new name too.
 func renameAgy(s Session, title string) error {
 	db, err := openForWrite("agy", filepath.Join(agyHome, "conversation_summaries.db"))
 	if err != nil {
@@ -188,10 +174,6 @@ func renameAgy(s Session, title string) error {
 	return tx.Commit()
 }
 
-// deleteAgy (called only while agy is closed) removes an Antigravity conversation and the subagent conversations
-// under it. Rows go first, in one transaction, then the files: a failure in
-// between leaves unlisted files, never a listed conversation with no file. A
-// subagent conversation also loses its entry in its parent's subagents folder.
 func deleteAgy(s Session) (int, error) {
 	db, err := openForWrite("agy", filepath.Join(agyHome, "conversation_summaries.db"))
 	if err != nil {
@@ -230,8 +212,6 @@ func deleteAgy(s Session) (int, error) {
 	return len(ids), nil
 }
 
-// dropAgyRows deletes the list, search and parent rows of the conversations. An
-// id that is not a plain name is refused, because it is later joined to a path.
 func dropAgyRows(tx *sql.Tx, ids []string) error {
 	for _, id := range ids {
 		if !isPlainName(id) {
@@ -252,9 +232,6 @@ func dropAgyRows(tx *sql.Tx, ids []string) error {
 	return nil
 }
 
-// removeAgyFiles deletes what the conversations keep on disk, then the entry a
-// parent keeps for the one that was deleted. It carries on after a failure and
-// returns the first one.
 func removeAgyFiles(ids []string, parent, deleted string) error {
 	var first error
 
@@ -284,17 +261,12 @@ func removeAgyFiles(ids []string, parent, deleted string) error {
 	return first
 }
 
-// AgySubagents counts the conversations under id, so the delete dialog can say
-// how many go with it.
 func AgySubagents(id string) int { return len(agyFamily(id)) - 1 }
 
-// agyQuerier is the read side of *sql.DB and *sql.Tx.
 type agyQuerier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// agyDescendants returns id followed by every subagent conversation under it,
-// found breadth first through parent_conversation_id.
 func agyDescendants(q agyQuerier, id string) ([]string, error) {
 	ids := []string{id}
 	for i := 0; i < len(ids); i++ {
@@ -309,7 +281,6 @@ func agyDescendants(q agyQuerier, id string) ([]string, error) {
 	return ids, nil
 }
 
-// agyChildren lists the conversations whose parent is id.
 func agyChildren(q agyQuerier, id string) ([]string, error) {
 	rows, err := q.QueryContext(context.Background(), `select conversation_id from conversation_summaries where parent_conversation_id = ?`, id)
 	if err != nil {
@@ -333,8 +304,6 @@ func agyChildren(q agyQuerier, id string) ([]string, error) {
 	return ids, nil
 }
 
-// agyFamily lists a conversation and the subagent conversations under it. A
-// missing or unreadable database leaves just the conversation itself.
 func agyFamily(id string) []string {
 	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
 	if db == nil || err != nil {

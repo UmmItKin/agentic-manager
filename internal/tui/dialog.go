@@ -11,7 +11,6 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-// drawMove overlays the move-project prompt with the new folder name as a preview.
 func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	s := a.pending
 	if s == nil {
@@ -73,17 +72,12 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	}
 }
 
-// dlgLine is one row of a dialog. A selected row is highlighted to the edge.
-// shortcut: dialogs write these as positional literals, one row per line, which
-// reads like the screen; switch to field names if the type grows a field.
 type dlgLine struct {
 	text       string
 	style      tcell.Style
 	isSelected bool
 }
 
-// drawDialog dims the screen and draws a centered, bordered box. It reports
-// false, drawing nothing, when the terminal is too small for the box.
 func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style, minInner int) bool {
 	inner := minInner
 	for _, ln := range lines {
@@ -115,10 +109,8 @@ func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style,
 	return true
 }
 
-// drawBox clears a bw by bh area at x0, y0 and draws a rounded border around it.
 func drawBox(scr tcell.Screen, x0, y0, bw, bh int, border tcell.Style) {
 	for y := y0; y < y0+bh; y++ {
-		// A wide rune straddling the left edge would hide the border.
 		if _, _, cw := scr.Get(x0-1, y); cw == 2 {
 			scr.SetContent(x0-1, y, ' ', nil, styleBackdrop)
 		}
@@ -144,7 +136,6 @@ func drawBox(scr tcell.Screen, x0, y0, bw, bh int, border tcell.Style) {
 	}
 }
 
-// drawConfirm overlays a centered prompt screen over the list.
 func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	s := a.pending
 	if s == nil {
@@ -187,7 +178,6 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawRename overlays the rename prompt with a one-line text field.
 func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	s := a.pending
 	if s == nil {
@@ -216,7 +206,6 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawBackup draws the backup dialog: which session, and the path to save to.
 func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	s := a.pending
 	if s == nil {
@@ -240,7 +229,6 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	}
 }
 
-// drawImport draws the import dialog: the backup to restore, and any error.
 func (a *app) drawImport(scr tcell.Screen, w, h int) {
 	lines := []dlgLine{
 		{"Import session backup", styleModalAccent, false},

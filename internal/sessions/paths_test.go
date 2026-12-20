@@ -42,14 +42,14 @@ func TestCompleteDir(t *testing.T) {
 		in, want string
 		n        int
 	}{
-		{root + "/be", root + "/beta/", 0},     // one match is finished with "/"
-		{root + "/al", root + "/alp", 2},       // several extend to the common prefix
-		{root + "/a", root + "/alp", 2},        // afile is a file, so not a candidate
-		{root + "/alpha", root + "/alpha/", 0}, // exact name
-		{root + "/zz", root + "/zz", 0},        // no match
-		{root + "/", root + "/", 3},            // nothing in common, hidden folders skipped
-		{root + "/.h", root + "/.hidden/", 0},  // hidden only when asked for
-		{"~/be", "~/beta/", 0},                 // ~ stays as typed
+		{root + "/be", root + "/beta/", 0},
+		{root + "/al", root + "/alp", 2},
+		{root + "/a", root + "/alp", 2},
+		{root + "/alpha", root + "/alpha/", 0},
+		{root + "/zz", root + "/zz", 0},
+		{root + "/", root + "/", 3},
+		{root + "/.h", root + "/.hidden/", 0},
+		{"~/be", "~/beta/", 0},
 		{"~", "~/", 0},
 		{"relative", "relative", 0},
 	} {

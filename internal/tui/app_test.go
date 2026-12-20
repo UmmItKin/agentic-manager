@@ -20,7 +20,7 @@ func TestTabCyclesTool(t *testing.T) {
 	if len(a.view) != 1 || a.view[0].UUID != "c" {
 		t.Fatalf("first Tab should show claude only, got %v", a.view)
 	}
-	// codex and opencode have no sessions, so Tab skips them.
+
 	a.normalKey(nil, tab)
 
 	if a.tool != int(sessions.Agy)+1 || len(a.view) != 1 || a.view[0].UUID != "a" {
@@ -35,8 +35,6 @@ func TestTabCyclesTool(t *testing.T) {
 }
 
 func TestSameUUIDInOneFileIsTheSameSession(t *testing.T) {
-	// Every opencode session shares one database path, so only the id tells
-	// them apart when the TUI updates its list.
 	a := sessions.Session{Harness: sessions.OpenCode, Path: "/opencode.db", UUID: "ses_1", Title: "a"}
 	b := sessions.Session{Harness: sessions.OpenCode, Path: "/opencode.db", UUID: "ses_2", Title: "b"}
 	app := &app{full: []sessions.Session{a, b}}

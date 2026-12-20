@@ -13,16 +13,13 @@ import (
 	"time"
 )
 
-// BackupDir is where backups go unless the dialog says otherwise.
 var BackupDir = filepath.Join("~", "Downloads", "agentic-manager-bak")
 
-// BackupDefault is the path the backup dialog suggests.
 func BackupDefault(s Session) string {
 	return filepath.Join(BackupDir,
 		fmt.Sprintf("%s-%s-%s.tar.gz", s.Harness, ShortID(s.UUID), time.Now().Format("20060102")))
 }
 
-// BackupRoots are the files and folders that make up a session on disk.
 func BackupRoots(s Session) ([]string, error) {
 	switch s.Harness {
 	case Claude:
@@ -57,10 +54,6 @@ func BackupRoots(s Session) ([]string, error) {
 	}
 }
 
-// Backup writes a session's files to a .tar.gz at dest, stored with
-// paths relative to the home folder so extracting in ~ puts them back. It
-// only reads the session, and refuses to overwrite an existing file. Only
-// files are saved: the list entries other tools keep in databases are not.
 func Backup(s Session, dest string) (string, int, error) {
 	dest = ExpandPath(dest)
 	if !strings.HasSuffix(dest, ".tar.gz") && !strings.HasSuffix(dest, ".tgz") {
@@ -95,14 +88,13 @@ func Backup(s Session, dest string) (string, int, error) {
 	}
 
 	if err != nil {
-		_ = os.Remove(dest) // drop the half-written archive
+		_ = os.Remove(dest)
 		return "", 0, err
 	}
 
 	return dest, n, nil
 }
 
-// writeTarGz writes the regular files under roots as a tar.gz, with names relative to the home folder. A missing optional root is skipped. It returns the number of files.
 func writeTarGz(w io.Writer, roots []string) (int, error) {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
@@ -112,7 +104,7 @@ func writeTarGz(w io.Writer, roots []string) (int, error) {
 		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				if os.IsNotExist(err) && p == root {
-					return nil // an optional file, such as a -wal that is not there
+					return nil
 				}
 
 				return err
@@ -163,7 +155,6 @@ func writeTarGz(w io.Writer, roots []string) (int, error) {
 	return n, gz.Close()
 }
 
-// openBackup opens a .tar.gz written by backupSession.
 func openBackup(file string) (*os.File, *tar.Reader, error) {
 	f, err := os.Open(ExpandPath(file))
 	if err != nil {
@@ -179,8 +170,6 @@ func openBackup(file string) (*os.File, *tar.Reader, error) {
 	return f, tar.NewReader(gz), nil
 }
 
-// importTarget is where an archive entry lands under dest. The entry must be a
-// plain relative path, so a crafted archive cannot write outside dest.
 func importTarget(dest, name string) (string, error) {
 	clean := filepath.Clean(name)
 
@@ -192,10 +181,6 @@ func importTarget(dest, name string) (string, error) {
 	return filepath.Join(dest, clean), nil
 }
 
-// Import restores the files of a backupSession archive under dest. It
-// checks every entry first and refuses the whole import if one would overwrite
-// an existing file, so it never replaces a session. It reports the number of
-// files and whether any belong to agy.
 func Import(file, dest string) (int, bool, error) {
 	dest = ExpandPath(dest)
 
@@ -211,9 +196,6 @@ func Import(file, dest string) (int, bool, error) {
 	return n, agy, nil
 }
 
-// checkArchive reads the whole archive and refuses it if any entry is not a
-// plain file, would leave dest, or would replace an existing file. Nothing is
-// written. It returns the number of files and whether any belong to agy.
 func checkArchive(file, dest string) (int, bool, error) {
 	f, tr, err := openBackup(file)
 	if err != nil {
@@ -261,8 +243,6 @@ func checkArchive(file, dest string) (int, bool, error) {
 	return n, agy, nil
 }
 
-// extractArchive writes the files of an archive that checkArchive accepted. It
-// never overwrites, and on failure it removes the files it already wrote.
 func extractArchive(file, dest string) error {
 	f, tr, err := openBackup(file)
 	if err != nil {
@@ -314,6 +294,6 @@ func extractArchive(file, dest string) error {
 			return fail(cerr)
 		}
 
-		_ = os.Chtimes(target, h.ModTime, h.ModTime) // keeps the list order, so a failure is harmless
+		_ = os.Chtimes(target, h.ModTime, h.ModTime)
 	}
 }

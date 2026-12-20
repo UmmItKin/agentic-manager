@@ -19,7 +19,6 @@ func TestConfirmDimsBackdrop(t *testing.T) {
 
 	scr.SetSize(100, 30)
 
-	// Shift the wide title by one column so both alignments hit the border.
 	for _, prefix := range []string{"", "a"} {
 		s := sessions.Session{UUID: "12345678", CWD: "/work", Path: "/p", Title: prefix + strings.Repeat("中", 40)}
 

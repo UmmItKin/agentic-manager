@@ -103,6 +103,9 @@ linters:
     - zerologlint # zerolog usage — only for zerolog users
 
   exclusions:
+    rules:
+      - linters: [revive]
+        text: "exported |should have a package comment|a blank import should be only" # the repo keeps no comments
     paths:
       - vendor$
       - third_party$

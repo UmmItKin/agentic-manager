@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// codexNames maps a thread id to the name in session_index.jsonl. Codex
-// appends one line per rename, so the last line for an id wins.
 func codexNames() map[string]string {
 	names := map[string]string{}
 
@@ -34,13 +32,12 @@ func codexNames() map[string]string {
 	}
 
 	if sc.Err() != nil {
-		return map[string]string{} // fall back to threads.title
+		return map[string]string{}
 	}
 
 	return names
 }
 
-// scanCodex lists the sessions in Codex's state database, with titles from session_index.jsonl.
 func scanCodex() []Session {
 	db, err := openDB(filepath.Join(codexHome, "state_5.sqlite"), false)
 	if db == nil || err != nil {
@@ -87,15 +84,12 @@ func scanCodex() []Session {
 	}
 
 	if rows.Err() != nil {
-		return nil // a half-read list would look complete
+		return nil
 	}
 
 	return out
 }
 
-// renameCodex appends a thread_name record in the shape Codex's own index uses.
-// Codex has not been seen to pick up such a record while its app-server is
-// already running, so a restart may be needed before "codex resume <name>" finds it.
 func renameCodex(s Session, title string) error {
 	return appendLine(filepath.Join(codexHome, "session_index.jsonl"), struct {
 		ID         string `json:"id"`

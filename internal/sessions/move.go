@@ -11,10 +11,8 @@ import (
 	"time"
 )
 
-// ErrProjectRunning is why a project cannot be moved while Claude runs in it.
 var ErrProjectRunning = errors.New("a session in this project is running; close Claude first")
 
-// ProjectRunning reports whether a live Claude Code process works in the project.
 func ProjectRunning(project, path string) bool {
 	live := liveSessions()
 	if len(live) == 0 {
@@ -38,22 +36,18 @@ func ProjectRunning(project, path string) bool {
 	return false
 }
 
-// jsonEscape returns s escaped as the inside of a JSON string, without HTML escaping.
 func jsonEscape(s string) []byte {
 	var buf bytes.Buffer
 
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s) // encoding into a buffer cannot fail
+	_ = enc.Encode(s)
 
 	b := bytes.TrimSpace(buf.Bytes())
 
 	return b[1 : len(b)-1]
 }
 
-// replaceCwd rewrites "cwd" values that equal from or lie under it. It works
-// on the raw bytes so every other byte of the transcript stays as it was, and
-// it matches only real keys: a copy quoted inside a tool result has backslashes.
 func replaceCwd(data []byte, from, to string) ([]byte, bool) {
 	prefix := append([]byte(`"cwd":"`), jsonEscape(from)...)
 	repl := append([]byte(`"cwd":"`), jsonEscape(to)...)
@@ -89,8 +83,6 @@ func replaceCwd(data []byte, from, to string) ([]byte, bool) {
 	return append(out, rest...), true
 }
 
-// savedFile is a transcript as it was before a move, kept so a failed move can
-// put it back exactly.
 type savedFile struct {
 	path  string
 	data  []byte
@@ -98,15 +90,13 @@ type savedFile struct {
 	mtime time.Time
 }
 
-// writeAtomic replaces a transcript's content through a temp file in the same
-// folder, keeping its mode and modification time.
 func writeAtomic(path string, data []byte, mode os.FileMode, mtime time.Time) error {
 	tmp := path + ".mv.tmp"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
 
-	_ = os.Chtimes(tmp, mtime, mtime) // keeps the list order, so a failure is harmless
+	_ = os.Chtimes(tmp, mtime, mtime)
 
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
@@ -116,7 +106,6 @@ func writeAtomic(path string, data []byte, mode os.FileMode, mtime time.Time) er
 	return nil
 }
 
-// restore puts every saved transcript back as it was before the move.
 func restore(saved []savedFile) error {
 	var first error
 	for _, sf := range saved {
@@ -128,8 +117,6 @@ func restore(saved []savedFile) error {
 	return first
 }
 
-// moveTarget checks that project may move to newPath and returns the new
-// project key, the project's old path and its two folders. Nothing is changed.
 func moveTarget(project, newPath string) (newKey, oldPath, src, dst string, err error) {
 	if newPath == "" || newPath == "/" {
 		return "", "", "", "", errors.New("empty path")
@@ -155,9 +142,6 @@ func moveTarget(project, newPath string) (newKey, oldPath, src, dst string, err 
 	return newKey, oldPath, src, dst, nil
 }
 
-// readTranscripts reads every transcript of a project folder, subagent ones
-// included, with the mode and time each must get back. An unreadable one is an
-// error, so the move can be refused before anything changes.
 func readTranscripts(src string) ([]savedFile, error) {
 	files, _ := filepath.Glob(filepath.Join(src, "*.jsonl"))
 	subagents, _ := filepath.Glob(filepath.Join(src, "*", "subagents", "*.jsonl"))
@@ -181,12 +165,6 @@ func readTranscripts(src string) ([]savedFile, error) {
 	return saved, nil
 }
 
-// MoveProject re-points a project at newPath, as if the folder had always been
-// opened from there: the project folder is renamed to the new key (memory and
-// per-session folders go with it) and the "cwd" paths in its transcripts are
-// rewritten. Nothing outside ~/.claude/projects is touched, and the repo
-// folder itself is not moved. It returns the new folder name and the number of
-// transcripts rewritten.
 func MoveProject(project, newPath string) (string, int, error) {
 	newPath = ExpandPath(newPath)
 
@@ -195,15 +173,11 @@ func MoveProject(project, newPath string) (string, int, error) {
 		return "", 0, err
 	}
 
-	// Read every transcript before anything changes. An unreadable one refuses
-	// the move, and the kept bytes let a failed move put the others back.
 	saved, err := readTranscripts(src)
 	if err != nil {
 		return "", 0, err
 	}
-	// Rewrite the transcripts, then rename the folder. A failure at either step
-	// puts every changed transcript back, so the project is either fully moved
-	// or unchanged, and the same move can be retried.
+
 	var changed []savedFile
 
 	fail := func(cause error) (string, int, error) {

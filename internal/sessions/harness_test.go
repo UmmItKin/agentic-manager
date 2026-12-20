@@ -11,8 +11,6 @@ func TestMissingToolsContributeNothing(t *testing.T) {
 }
 
 func TestCodexAndOpenCodeNeverBlockRename(t *testing.T) {
-	// Both are background services that read their records on every lookup,
-	// so a running process must not stop a rename. Claude and agy do stop it.
 	if err := CanRename(Session{Harness: Codex, UUID: "x"}); err != nil {
 		t.Fatalf("codex refused: %v", err)
 	}
