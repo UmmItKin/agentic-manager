@@ -1,4 +1,3 @@
-#!/bin/sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)

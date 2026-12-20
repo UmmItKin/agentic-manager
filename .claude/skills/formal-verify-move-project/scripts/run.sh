@@ -1,4 +1,3 @@
-#!/bin/sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 skill=$(cd "$here/.." && pwd)
