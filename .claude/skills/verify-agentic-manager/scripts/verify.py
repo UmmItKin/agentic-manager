@@ -149,7 +149,9 @@ def seed_fixtures(home):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.000000000+00:00")
     db.execute("insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values (?,?,?,?,?)",
                (AGY_ID, "agy fixture", "agy fixture", stamp, json.dumps([f"file://{cwd}"])))
-    db.execute("insert into conversations_fts values (?,?)", (AGY_ID, "agy fixture"))
+    # agy indexes a conversation in several rows (checked on a real database), and a rename must reach all of them.
+    for _ in range(2):
+        db.execute("insert into conversations_fts values (?,?)", (AGY_ID, "agy fixture"))
     db.commit()
     db.close()
 
