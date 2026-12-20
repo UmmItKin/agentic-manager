@@ -17,7 +17,7 @@ python3 "$skill/model/check_tla.py" || status=1
 
 echo
 echo "== real code: witnesses (build tag formalwitness)"
-cd "$repo" && go test -tags formalwitness -run 'TestMoveFormal' -count=1 . || status=1
+cd "$repo" && go test -tags formalwitness -run 'TestMoveFormal' -count=1 ./internal/sessions || status=1
 
 echo
 if [ "$status" -eq 0 ]; then

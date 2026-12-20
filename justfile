@@ -5,7 +5,7 @@ install_dir := env_var_or_default("HOME", "") / ".local/bin"
 
 # Build the binary (default)
 build:
-    go build -o {{bin}} .
+    go build -o {{bin}} ./cmd/agentic-manager
 
 # Build and run
 run: build
@@ -21,7 +21,7 @@ vet:
 
 # Format the Go sources
 fmt:
-    gofmt -w *.go
+    gofmt -w .
 
 # What the pre-commit hook runs: gofmt check, vet, golangci-lint when installed, test
 lint:

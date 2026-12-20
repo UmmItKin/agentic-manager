@@ -15,4 +15,4 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - MIT license, `.golangci.yml`, and a pre-commit hook for formatting, vet, lint and tests.
 
 ### Changed
-- The single `main.go` is split into files by job, with the same behavior.
+- The single `main.go` is split into `cmd/agentic-manager`, `internal/tui` and `internal/sessions`, with the same behavior. Install with `go install github.com/UmmItKin/agentic-manager/cmd/agentic-manager@latest`.

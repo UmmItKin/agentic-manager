@@ -35,7 +35,7 @@ just install        # builds and copies agentic-manager to ~/.local/bin
 Without [just](https://github.com/casey/just):
 
 ```sh
-go build -o agentic-manager . && install -m755 agentic-manager ~/.local/bin/
+go build -o agentic-manager ./cmd/agentic-manager && install -m755 agentic-manager ~/.local/bin/
 ```
 
 ## Usage
@@ -95,15 +95,15 @@ just hooks    # once per clone: gofmt check, vet and tests run before every comm
 
 The UI is a single imperative event loop over [tcell](https://github.com/gdamore/tcell): draw, poll a key, update state, draw again.
 
-One `main` package, split by job:
+Three layers. `main` only reads flags, `internal/tui` draws and handles keys, and `internal/sessions` does everything that touches a tool's files, with no terminal code.
 
-| File | Holds |
+| Path | Holds |
 | --- | --- |
-| `main.go` | flags and screen setup |
-| `app.go`, `keys.go`, `actions.go` | UI state and the event loop, key handling per mode, what a key does to a session |
-| `screen.go`, `dialog.go`, `preview.go`, `theme.go` | drawing: list rows, modal dialogs, the conversation preview, colors |
-| `session.go`, `paths.go` | the Claude Code session model and scan, path helpers and completion |
-| `rename.go`, `move.go`, `backup.go` | rename, move a project, back up and import |
-| `harness.go`, `codex.go`, `opencode.go`, `agy.go` | the other tools: shared parts, then one file per tool |
+| `cmd/agentic-manager/main.go` | flags, then `tui.Run` |
+| `internal/tui/app.go`, `keys.go`, `actions.go` | UI state and the event loop, key handling per mode, what a key does to a session |
+| `internal/tui/screen.go`, `dialog.go`, `preview.go`, `theme.go` | drawing: list rows, modal dialogs, the conversation preview, colors |
+| `internal/sessions/session.go`, `paths.go`, `conversation.go` | the session model and scan, delete and archive, path helpers and completion, reading a conversation |
+| `internal/sessions/rename.go`, `move.go`, `backup.go` | rename, move a project, back up and import |
+| `internal/sessions/harness.go`, `codex.go`, `opencode.go`, `agy.go` | the other tools: shared parts, then one file per tool |
 
-Each `_test.go` sits next to the file it covers. `helpers_test.go` builds fake tool databases.
+Each `_test.go` sits next to the file it covers. `internal/sessions/helpers_test.go` builds fake tool databases.

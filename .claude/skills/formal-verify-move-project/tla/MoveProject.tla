@@ -1,11 +1,11 @@
 ---- MODULE MoveProject ----
 (*
   TLA+ port of model/move_project.py, for TLC.
-  Code: moveProject in move.go. One project folder, two transcripts, a user who
+  Code: MoveProject in internal/sessions/move.go. One project folder, two transcripts, a user who
   moves the folder between two paths. Each transcript rewrite and the folder
   rename may fail. target records the path of the last move.
 
-  Mode = "code"        what move.go does now: rewrite first, rename last; a failed
+  Mode = "code"        what internal/sessions/move.go does now: rewrite first, rename last; a failed
                        step puts every changed transcript back
   Mode = "renamefirst" the earlier order: rename, then rewrite; a failed rewrite
                        leaves the folder at the new path (the finding)

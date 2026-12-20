@@ -13,7 +13,7 @@ The pre-commit hook runs `gofmt`, `go vet`, `golangci-lint` (when installed) and
 
 ## Layout
 
-One `main` package, one file per job. The README has the file table. Tests sit next to the code they cover.
+Three layers: `cmd/agentic-manager` (flags), `internal/tui` (screen and keys) and `internal/sessions` (everything that touches a tool's files, with no terminal code). The README has the file table. Tests sit next to the code they cover.
 
 ## Changing `moveProject`
 

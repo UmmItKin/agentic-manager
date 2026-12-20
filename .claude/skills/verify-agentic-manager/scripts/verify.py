@@ -275,7 +275,7 @@ def cmd_launch(run):
         fail(f"run {run!r} already exists; clean it up first: verify.sh cleanup {run}")
     home.mkdir(parents=True)
     BIN.parent.mkdir(parents=True, exist_ok=True)
-    build = subprocess.run(["go", "build", "-o", str(BIN), "."], cwd=REPO)
+    build = subprocess.run(["go", "build", "-o", str(BIN), "./cmd/agentic-manager"], cwd=REPO)
     if build.returncode != 0:
         fail("go build failed; nothing started")
     seed_fixtures(home)
