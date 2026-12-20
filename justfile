@@ -23,11 +23,11 @@ vet:
 fmt:
     gofmt -w *.go
 
-# What the pre-commit hook runs: gofmt check, vet, test
+# What the pre-commit hook runs: gofmt check, vet, golangci-lint when installed, test
 lint:
     .githooks/pre-commit
 
-# golangci-lint with .golangci.yml (install it first: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
+# golangci-lint with .golangci.yml (Arch: pacman -S golangci-lint)
 golangci:
     golangci-lint run ./...
 
