@@ -16,6 +16,7 @@ It reads the sessions of [Claude Code](https://claude.com/claude-code), [Codex](
 - **Filter** by title, project, id or tool
 - **Rename** a session in any of the four tools (for Claude, the way `/rename` does)
 - **Move** a project to a new folder path, with Tab completion
+- **Back up** a session to a `.tar.gz`, asking where to save it
 - **Archive** or **delete** sessions, with their tool results and subagent logs
 - **Resume** a session from its own project folder
 
@@ -51,6 +52,7 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | `Tab` | show one tool at a time: all, claude, codex, opencode, agy |
 | `/` | filter |
 | `n` | rename (all four tools) |
+| `b` | back up to a `.tar.gz` (Claude, Codex, agy; asks for the path, Tab completes folders) |
 | `m` | move the project to another path (Claude only) |
 | `a` | archive (Claude only) |
 | `d` | delete (Claude and agy, asks first) |
@@ -65,6 +67,7 @@ agentic-manager -p <name>    # only projects whose folder name contains <name>
 | Rename | Appends `custom-title` and `agent-name` records to the transcript and writes `<id>/custom-title.json`. The file's modification time is kept. |
 | Move | Renames the project folder under `~/.claude/projects/` to the new path's key, so memory comes along, and rewrites the `cwd` paths in its transcripts. Nothing else in a transcript is touched. Your repo folder is not moved. |
 | Archive | Moves the transcript and its `<id>/` folder to `~/.claude/session-archive/<project>/`. Move them back to undo. |
+| Backup | Writes the session's files to a `.tar.gz`, by default `~/Downloads/agentic-manager/<tool>-<id>-<date>.tar.gz`. The dialog lets you change the path. Files are stored relative to your home folder, so `tar xzf <file> -C ~` puts them back. It never overwrites an existing file and never changes the session. Claude: the transcript and its `<id>/` folder. Codex: the rollout file. Antigravity: the conversation database, `brain/<id>/` and `annotations`, with its subagent conversations. The list entries other tools keep in databases are not included, and OpenCode is not supported. |
 | Delete | Removes the transcript and its `<id>/` folder. Not reversible. |
 | Delete, Antigravity | Removes the conversation's rows from `conversation_summaries` and `conversations_fts`, then its `conversations/<id>.db`, `brain/<id>/` and `annotations/<id>.pbtxt`. The subagent conversations under it go too, and the dialog says how many. Deleting a subagent conversation on its own also removes its entry in the parent's `subagents` folder. Any delete is refused while `agy` is running. Not reversible. |
 | Rename, Codex | Appends a `thread_name` record to `~/.codex/session_index.jsonl`, the same record Codex writes. Nothing else changes. |

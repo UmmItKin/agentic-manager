@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -540,5 +542,45 @@ func TestTailCutsAtFolder(t *testing.T) {
 		if got := tail(in, 28); got != want || len([]rune(got)) > 28 {
 			t.Errorf("tail(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestBackupWritesSessionAndSidecarRelativeToHome(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "projects", "p", "s1.jsonl")
+	os.MkdirAll(filepath.Join(dir, "projects", "p", "s1", "tool-results"), 0o755)
+	os.WriteFile(src, []byte("{}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "projects", "p", "s1", "tool-results", "r.txt"), []byte("out"), 0o644)
+	os.WriteFile(filepath.Join(dir, "projects", "p", "other.jsonl"), []byte("x"), 0o644)
+	s := session{path: src, uuid: "s1"}
+
+	dest := filepath.Join(dir, "out", "nested", "b") // no suffix: ".tar.gz" is added
+	got, n, err := backupSession(s, dest)
+	if err != nil || n != 2 || !strings.HasSuffix(got, "b.tar.gz") {
+		t.Fatalf("got %q, %d files, %v", got, n, err)
+	}
+	f, _ := os.Open(got)
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		names = append(names, h.Name)
+	}
+	if len(names) != 2 || strings.Contains(strings.Join(names, " "), "other") {
+		t.Fatalf("want only s1.jsonl and its folder, got %v", names)
+	}
+	if _, _, err := backupSession(s, got); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("a second backup to the same file must refuse, got %v", err)
+	}
+	if _, _, err := backupSession(session{harness: hOpenCode}, dest+"2"); err == nil {
+		t.Fatal("opencode has no files to back up")
 	}
 }

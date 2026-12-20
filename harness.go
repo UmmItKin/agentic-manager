@@ -474,16 +474,4 @@ func deleteAgy(s session) (int, error) {
 
 // agySubagents counts the conversations under id, so the delete dialog can say
 // how many go with it.
-func agySubagents(id string) int {
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
-	if db == nil || err != nil {
-		return 0
-	}
-	defer db.Close()
-	var n int
-	db.QueryRow(`with recursive d(id) as (
-		select conversation_id from conversation_summaries where parent_conversation_id = ?
-		union select c.conversation_id from conversation_summaries c join d on c.parent_conversation_id = d.id)
-		select count(*) from d`, id).Scan(&n)
-	return n
-}
+func agySubagents(id string) int { return len(agyFamily(id)) - 1 }

@@ -20,7 +20,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  m move  d delete  r resume  R refresh  q quit"
+const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  b backup  m move  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
@@ -325,6 +325,7 @@ const (
 	modePreview
 	modeRename
 	modeMove
+	modeBackup
 )
 
 type previewLine struct {
@@ -501,6 +502,9 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modeMove:
 		a.moveKey(ev)
 		return false
+	case modeBackup:
+		a.backupKey(ev)
+		return false
 	}
 	return a.normalKey(scr, ev)
 }
@@ -559,6 +563,16 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.moveFrom = old
 				a.input = prettyPath(old)
 				a.mode = modeMove
+			}
+		case 'b':
+			if s, ok := a.selected(); ok {
+				if _, err := backupRoots(s); err != nil {
+					a.status = err.Error()
+					break
+				}
+				a.pending = &s
+				a.input = backupDefault(s)
+				a.mode = modeBackup
 			}
 		case 'n':
 			if s, ok := a.selected(); ok {
@@ -1107,6 +1121,38 @@ func completeDir(p string) (string, []string) {
 	return p, names
 }
 
+func (a *app) backupKey(ev *tcell.EventKey) {
+	s := a.pending
+	if s == nil {
+		a.mode = modeNormal
+		return
+	}
+	if ev.Key() == tcell.KeyTab {
+		a.input, _ = completeDir(a.input)
+		return
+	}
+	accept, cancel := a.editInput(ev)
+	switch {
+	case cancel:
+		a.pending = nil
+		a.mode = modeNormal
+		a.status = "cancelled"
+	case accept:
+		a.pending = nil
+		a.mode = modeNormal
+		if strings.TrimSpace(a.input) == "" {
+			a.status = "cancelled"
+			return
+		}
+		dest, n, err := backupSession(*s, a.input)
+		if err != nil {
+			a.status = "backup failed: " + err.Error()
+			return
+		}
+		a.status = fmt.Sprintf("backed up %d files to %s", n, prettyPath(dest))
+	}
+}
+
 func (a *app) moveKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -1570,6 +1616,8 @@ func (a *app) draw(scr tcell.Screen) {
 		a.drawRename(scr, w, h)
 	case modeMove:
 		a.drawMove(scr, w, h)
+	case modeBackup:
+		a.drawBackup(scr, w, h)
 	}
 	scr.Show()
 }
@@ -1721,6 +1769,29 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 }
 
 // tailWidth keeps the end of s that fits in w terminal columns.
+func (a *app) drawBackup(scr tcell.Screen, w, h int) {
+	s := a.pending
+	if s == nil {
+		return
+	}
+	avail := min(w-8, 56) - 3
+	if avail < 8 {
+		avail = 8
+	}
+	lines := []dlgLine{
+		{"Back up session", styleModalAccent, false},
+		{"", styleModal, false},
+		{short(s.uuid) + "  " + s.harness.String() + "  " + s.title, styleModalDim, false},
+		{"Save as a .tar.gz at this path:", styleModalDim, false},
+		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
+		{"", styleModal, false},
+		{"[Enter] Save    [Tab] Complete folder    [Esc] Cancel", styleModalDim, false},
+	}
+	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
+		put(scr, 0, h-1, w, styleCyan, "backup to: "+tailWidth(a.input, w-13)+"_")
+	}
+}
+
 func tailWidth(s string, w int) string {
 	r := []rune(s)
 	used, i := 0, len(r)
