@@ -584,3 +584,71 @@ func TestBackupWritesSessionAndSidecarRelativeToHome(t *testing.T) {
 		t.Fatal("opencode has no files to back up")
 	}
 }
+
+func writeTestTar(t *testing.T, path string, files map[string]string) {
+	t.Helper()
+	f, _ := os.Create(path)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for name, body := range files {
+		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg, ModTime: time.Unix(1_700_000_000, 0)})
+		tw.Write([]byte(body))
+	}
+	tw.Close()
+	gz.Close()
+	f.Close()
+}
+
+func TestImportRestoresRefusesOverwriteAndEscapes(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "projects", "p", "s1.jsonl")
+	os.MkdirAll(filepath.Join(dir, "projects", "p", "s1"), 0o755)
+	os.WriteFile(src, []byte("{}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "projects", "p", "s1", "custom-title.json"), []byte("t"), 0o644)
+	arc, _, err := backupSession(session{path: src, uuid: "s1"}, filepath.Join(dir, "b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Round trip into an empty folder: the files come back with their content and time.
+	out := filepath.Join(dir, "restore")
+	n, _, err := importArchive(arc, out)
+	if err != nil || n != 2 {
+		t.Fatalf("import: %d files, %v", n, err)
+	}
+	var got string
+	filepath.WalkDir(out, func(p string, d os.DirEntry, _ error) error {
+		if !d.IsDir() && strings.HasSuffix(p, "s1.jsonl") {
+			b, _ := os.ReadFile(p)
+			got = string(b)
+		}
+		return nil
+	})
+	if got != "{}\n" {
+		t.Fatalf("restored transcript = %q", got)
+	}
+
+	// A second import into the same folder would overwrite, so it changes nothing.
+	if _, _, err := importArchive(arc, out); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("overwrite must be refused, got %v", err)
+	}
+
+	// An entry that climbs out of the destination is refused before anything is written.
+	evil := filepath.Join(dir, "evil.tar.gz")
+	writeTestTar(t, evil, map[string]string{"ok.txt": "a", "../escape.txt": "b"})
+	dest := filepath.Join(dir, "safe")
+	if _, _, err := importArchive(evil, dest); err == nil || !strings.Contains(err.Error(), "unsafe") {
+		t.Fatalf("path escape must be refused, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "ok.txt")); err == nil {
+		t.Fatal("a refused import still wrote a file")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "escape.txt")); err == nil {
+		t.Fatal("an entry escaped the destination")
+	}
+
+	os.WriteFile(filepath.Join(dir, "plain.txt"), []byte("x"), 0o644)
+	if _, _, err := importArchive(filepath.Join(dir, "plain.txt"), dest); err == nil {
+		t.Fatal("a file that is not a .tar.gz must be refused")
+	}
+}

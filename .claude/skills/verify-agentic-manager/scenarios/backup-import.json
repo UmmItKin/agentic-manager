@@ -1,0 +1,106 @@
+{
+  "name": "backup-import",
+  "feature": "backup-import",
+  "steps": [
+    {
+      "wait": "All sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "11111111"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "claude fixture one"
+    },
+    {
+      "key": "b"
+    },
+    {
+      "expect": "Back up session"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/bk/one.tar.gz"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "backed up"
+    },
+    {
+      "inspect": "path-exists",
+      "arg": "bk/one.tar.gz",
+      "equals": "true"
+    },
+    {
+      "key": "i"
+    },
+    {
+      "expect": "Import session backup"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/bk/one.tar.gz"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "2/2"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/restored"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "imported"
+    },
+    {
+      "inspect": "path-exists",
+      "arg": "restored/.claude/projects/*/11111111-1111-4111-8111-111111111111.jsonl",
+      "equals": "true"
+    },
+    {
+      "key": "i"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/bk/one.tar.gz"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "key": "CTRL-U"
+    },
+    {
+      "type": "~/restored"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "already exists"
+    }
+  ]
+}

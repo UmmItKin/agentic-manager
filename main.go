@@ -20,7 +20,7 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  b backup  m move  d delete  r resume  R refresh  q quit"
+const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  b backup  i import  m move  d delete  r resume  R refresh  q quit"
 
 var (
 	projectsDir = filepath.Join(homeDir(), ".claude", "projects")
@@ -326,6 +326,7 @@ const (
 	modeRename
 	modeMove
 	modeBackup
+	modeImport
 )
 
 type previewLine struct {
@@ -375,24 +376,25 @@ var (
 )
 
 type app struct {
-	full     []session
-	view     []session
-	cur      int
-	offset   int
-	filter   string
-	tool     int // 0 shows every tool, n shows harness n-1; Tab cycles it
-	input    string
-	mode     mode
-	pending  *session
-	confirm  int
-	kids     int // agy subagent conversations that a delete would take with it
-	status   string
-	project  string
-	moveFrom string
-	cands    []string
-	preview  []previewLine
-	pvOffset int
-	pvRows   int
+	full       []session
+	view       []session
+	cur        int
+	offset     int
+	filter     string
+	tool       int // 0 shows every tool, n shows harness n-1; Tab cycles it
+	input      string
+	mode       mode
+	pending    *session
+	confirm    int
+	kids       int // agy subagent conversations that a delete would take with it
+	status     string
+	project    string
+	moveFrom   string
+	importFile string // step 2 of the import dialog: the archive chosen in step 1
+	cands      []string
+	preview    []previewLine
+	pvOffset   int
+	pvRows     int
 }
 
 func (a *app) reload() {
@@ -505,6 +507,9 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modeBackup:
 		a.backupKey(ev)
 		return false
+	case modeImport:
+		a.importKey(ev)
+		return false
 	}
 	return a.normalKey(scr, ev)
 }
@@ -564,6 +569,10 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.input = prettyPath(old)
 				a.mode = modeMove
 			}
+		case 'i':
+			a.importFile = ""
+			a.input = filepath.Join("~", "Downloads", "agentic-manager") + "/"
+			a.mode = modeImport
 		case 'b':
 			if s, ok := a.selected(); ok {
 				if _, err := backupRoots(s); err != nil {
@@ -1080,7 +1089,10 @@ func moveProject(project, newPath string) (string, int, error) {
 // completeDir completes the last path segment of p against the folders on
 // disk, like Tab in a shell: one match is finished with "/", several extend to
 // their common prefix. It returns the new text and the matching folder names.
-func completeDir(p string) (string, []string) {
+func completeDir(p string) (string, []string) { return completePath(p, false) }
+
+// completePath is completeDir that also offers files when files is true.
+func completePath(p string, files bool) (string, []string) {
 	if p == "~" {
 		return "~/", nil
 	}
@@ -1099,7 +1111,7 @@ func completeDir(p string) (string, []string) {
 		if !strings.HasPrefix(name, prefix) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")) {
 			continue
 		}
-		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && st.IsDir() {
+		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && (files || st.IsDir()) {
 			names = append(names, name)
 		}
 	}
@@ -1107,6 +1119,9 @@ func completeDir(p string) (string, []string) {
 	case 0:
 		return p, nil
 	case 1:
+		if st, err := os.Stat(filepath.Join(expandPath(dir), names[0])); err == nil && !st.IsDir() {
+			return dir + names[0], nil
+		}
 		return dir + names[0] + "/", nil
 	}
 	common := names[0]
@@ -1150,6 +1165,47 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 			return
 		}
 		a.status = fmt.Sprintf("backed up %d files to %s", n, prettyPath(dest))
+	}
+}
+
+// importKey asks twice: which .tar.gz to import, then which folder to put its
+// files under. Step 1 is a.importFile == "".
+func (a *app) importKey(ev *tcell.EventKey) {
+	if ev.Key() == tcell.KeyTab {
+		a.input, _ = completePath(a.input, a.importFile == "")
+		return
+	}
+	accept, cancel := a.editInput(ev)
+	switch {
+	case cancel:
+		a.mode = modeNormal
+		a.status = "cancelled"
+	case accept:
+		in := strings.TrimSpace(a.input)
+		if in == "" {
+			a.mode = modeNormal
+			a.status = "cancelled"
+			return
+		}
+		if a.importFile == "" {
+			if _, err := os.Stat(expandPath(in)); err != nil {
+				a.status = "import: " + err.Error()
+				return
+			}
+			a.importFile, a.input = in, "~"
+			return
+		}
+		a.mode = modeNormal
+		n, agy, err := importArchive(a.importFile, in)
+		a.reload()
+		if err != nil {
+			a.status = "import failed: " + err.Error()
+			return
+		}
+		a.status = fmt.Sprintf("imported %d files under %s", n, prettyPath(expandPath(in)))
+		if agy {
+			a.status += " (agy lists conversations from its database, so those will not show up)"
+		}
 	}
 }
 
@@ -1618,6 +1674,8 @@ func (a *app) draw(scr tcell.Screen) {
 		a.drawMove(scr, w, h)
 	case modeBackup:
 		a.drawBackup(scr, w, h)
+	case modeImport:
+		a.drawImport(scr, w, h)
 	}
 	scr.Show()
 }
@@ -1789,6 +1847,33 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	}
 	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
 		put(scr, 0, h-1, w, styleCyan, "backup to: "+tailWidth(a.input, w-13)+"_")
+	}
+}
+
+func (a *app) drawImport(scr tcell.Screen, w, h int) {
+	avail := min(w-8, 56) - 3
+	if avail < 8 {
+		avail = 8
+	}
+	step, ask, from := "1/2", "Path of the backup (.tar.gz) to import:", ""
+	if a.importFile != "" {
+		step, ask, from = "2/2", "Put its files under this folder (~ restores them in place):", a.importFile
+	}
+	lines := []dlgLine{
+		{"Import session backup  " + step, styleModalAccent, false},
+		{"", styleModal, false},
+		{ask, styleModalDim, false},
+		{"> " + tailWidth(a.input, avail) + "_", styleModal, false},
+	}
+	if from != "" {
+		lines = append(lines, dlgLine{"from " + tailWidth(from, avail-5), styleModalDim, false})
+	}
+	lines = append(lines,
+		dlgLine{"", styleModal, false},
+		dlgLine{"[Enter] Next    [Tab] Complete    [Esc] Cancel", styleModalDim, false},
+	)
+	if !drawDialog(scr, w, h, lines, styleBorderAccent, 58) {
+		put(scr, 0, h-1, w, styleCyan, "import "+step+": "+tailWidth(a.input, w-14)+"_")
 	}
 }
 

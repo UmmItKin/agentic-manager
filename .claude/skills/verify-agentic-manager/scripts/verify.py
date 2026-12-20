@@ -323,6 +323,8 @@ def cmd_inspect(run, what, arg):
 
 
 def read_value(home, what, arg):
+    if what == "path-exists":  # arg is a glob under the run's HOME
+        return str(any(home.glob(arg))).lower()
     if what == "claude-exists":
         return str(any(home.glob(f".claude/projects/*/{arg}.jsonl"))).lower()
     if what == "claude-title":

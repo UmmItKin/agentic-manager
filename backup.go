@@ -156,3 +156,114 @@ func writeTarGz(w io.Writer, roots []string) (int, error) {
 	}
 	return n, gz.Close()
 }
+
+// openBackup opens a .tar.gz written by backupSession.
+func openBackup(file string) (*os.File, *tar.Reader, error) {
+	f, err := os.Open(expandPath(file))
+	if err != nil {
+		return nil, nil, err
+	}
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		f.Close()
+		return nil, nil, errors.New("not a .tar.gz file")
+	}
+	return f, tar.NewReader(gz), nil
+}
+
+// importTarget is where an archive entry lands under dest. The entry must be a
+// plain relative path, so a crafted archive cannot write outside dest.
+func importTarget(dest, name string) (string, error) {
+	clean := filepath.Clean(name)
+	if name == "" || filepath.IsAbs(name) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("unsafe path in the archive: %q", name)
+	}
+	return filepath.Join(dest, clean), nil
+}
+
+// importArchive restores the files of a backupSession archive under dest. It
+// checks every entry first and refuses the whole import if one would overwrite
+// an existing file, so it never replaces a session. It reports the number of
+// files and whether any belong to agy.
+func importArchive(file, dest string) (int, bool, error) {
+	dest = expandPath(dest)
+	f, tr, err := openBackup(file)
+	if err != nil {
+		return 0, false, err
+	}
+	n, agy := 0, false
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			f.Close()
+			return 0, false, err
+		}
+		if h.Typeflag == tar.TypeDir {
+			continue
+		}
+		if h.Typeflag != tar.TypeReg {
+			f.Close()
+			return 0, false, fmt.Errorf("unexpected entry %q in the archive", h.Name)
+		}
+		target, err := importTarget(dest, h.Name)
+		if err != nil {
+			f.Close()
+			return 0, false, err
+		}
+		if _, err := os.Lstat(target); err == nil {
+			f.Close()
+			return 0, false, fmt.Errorf("%s already exists; nothing imported", filepath.Base(target))
+		}
+		agy = agy || strings.HasPrefix(h.Name, ".gemini/")
+		n++
+	}
+	f.Close()
+	if n == 0 {
+		return 0, false, errors.New("the archive has no files")
+	}
+
+	f, tr, err = openBackup(file)
+	if err != nil {
+		return 0, false, err
+	}
+	defer f.Close()
+	var made []string
+	fail := func(err error) (int, bool, error) {
+		for _, p := range made {
+			os.Remove(p)
+		}
+		return 0, false, err
+	}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return n, agy, nil
+		}
+		if err != nil {
+			return fail(err)
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		target, _ := importTarget(dest, h.Name)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fail(err)
+		}
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, os.FileMode(h.Mode).Perm())
+		if err != nil {
+			return fail(err)
+		}
+		made = append(made, target)
+		_, cerr := io.Copy(out, tr)
+		if err := out.Close(); cerr == nil {
+			cerr = err
+		}
+		if cerr != nil {
+			return fail(cerr)
+		}
+		os.Chtimes(target, h.ModTime, h.ModTime) // keeps the list order
+	}
+}
