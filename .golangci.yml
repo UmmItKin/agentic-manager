@@ -1,0 +1,17 @@
+# Run with `just golangci` (needs golangci-lint v2). The list is short on
+# purpose: each linter here has an equivalent that `go vet` and `gopls check`
+# already run clean on this code. Add more one at a time and fix what they find.
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - unused
+    - intrange
+    - modernize
+    - nolintlint
+
+formatters:
+  enable:
+    - gofmt

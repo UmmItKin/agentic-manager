@@ -27,6 +27,10 @@ fmt:
 lint:
     .githooks/pre-commit
 
+# golangci-lint with .golangci.yml (install it first: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest)
+golangci:
+    golangci-lint run ./...
+
 # Run lint and tests before every commit (once per clone)
 hooks:
     git config core.hooksPath .githooks
