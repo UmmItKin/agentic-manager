@@ -10,7 +10,7 @@
 ## Driving it with the pty harness
 
 - Start a fresh run: `.claude/skills/verify-agentic-manager/scripts/verify.sh launch bi-1`.
-- Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive bi-1 .claude/skills/verify-agentic-manager/scenarios/backup-import.json`. It has 32 steps: back up `claude fixture one` to `~/bk/one.tar.gz`, import it under `~/restored`, then import again.
+- Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive bi-1 .claude/skills/verify-agentic-manager/scenarios/backup-import.json`. It has 38 steps: press Enter on the empty default path and see the error inside the dialog, then back up `claude fixture one` to `~/bk/one.tar.gz`, import it under `~/restored`, then import again.
 - The result: the status reads `backed up`, then `imported`, the store check `path-exists` finds the restored transcript, and the second import is refused with `already exists`.
 
 ## Gotchas

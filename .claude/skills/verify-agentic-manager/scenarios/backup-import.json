@@ -21,6 +21,24 @@
       "expect": "claude fixture one"
     },
     {
+      "key": "i"
+    },
+    {
+      "expect": "Import session backup"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "no such file"
+    },
+    {
+      "key": "ESC"
+    },
+    {
+      "expect": "cancelled"
+    },
+    {
       "key": "b"
     },
     {

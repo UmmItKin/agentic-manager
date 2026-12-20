@@ -391,6 +391,7 @@ type app struct {
 	project    string
 	moveFrom   string
 	importFile string // step 2 of the import dialog: the archive chosen in step 1
+	importErr  string // why Enter did nothing, shown inside the dialog
 	cands      []string
 	preview    []previewLine
 	pvOffset   int
@@ -570,7 +571,7 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 				a.mode = modeMove
 			}
 		case 'i':
-			a.importFile = ""
+			a.importFile, a.importErr = "", ""
 			a.input = filepath.Join("~", "Downloads", "agentic-manager") + "/"
 			a.mode = modeImport
 		case 'b':
@@ -1171,6 +1172,7 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 // importKey asks twice: which .tar.gz to import, then which folder to put its
 // files under. Step 1 is a.importFile == "".
 func (a *app) importKey(ev *tcell.EventKey) {
+	a.importErr = ""
 	if ev.Key() == tcell.KeyTab {
 		a.input, _ = completePath(a.input, a.importFile == "")
 		return
@@ -1188,11 +1190,15 @@ func (a *app) importKey(ev *tcell.EventKey) {
 			return
 		}
 		if a.importFile == "" {
-			if _, err := os.Stat(expandPath(in)); err != nil {
-				a.status = "import: " + err.Error()
-				return
+			st, err := os.Stat(expandPath(in))
+			switch {
+			case err != nil:
+				a.importErr = "no such file: " + prettyPath(expandPath(in))
+			case st.IsDir():
+				a.importErr = "that is a folder; press Tab to pick the .tar.gz inside"
+			default:
+				a.importFile, a.input = in, "~"
 			}
-			a.importFile, a.input = in, "~"
 			return
 		}
 		a.mode = modeNormal
@@ -1867,6 +1873,9 @@ func (a *app) drawImport(scr tcell.Screen, w, h int) {
 	}
 	if from != "" {
 		lines = append(lines, dlgLine{"from " + tailWidth(from, avail-5), styleModalDim, false})
+	}
+	if a.importErr != "" {
+		lines = append(lines, dlgLine{clip(a.importErr, avail+3), styleModalWarn, false})
 	}
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
