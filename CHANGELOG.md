@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+### Added
+- Tab switches between Claude Code, Codex, OpenCode and Antigravity sessions.
+- Preview of a conversation for Claude Code and Antigravity sessions.
+- Delete and rename for Antigravity sessions. Subagent conversations are hidden from the list and go with their parent.
+- `b` backs a session up to a `.tar.gz` under `~/Downloads/agentic-manager-bak/`.
+- `i` imports such an archive. It restores under `~`, never overwrites a file, and refuses unsafe paths.
+- Dialog text wraps to the screen width.
+- Brand colors per tool, and a terminal background that stays transparent.
+- MIT license, `.golangci.yml`, and a pre-commit hook for formatting, vet, lint and tests.
+
+### Changed
+- The single `main.go` is split into files by job, with the same behavior.
