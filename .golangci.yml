@@ -124,9 +124,6 @@ linters:
         - G122 # a single-user local tool has no privilege boundary to race across
     exhaustive:
       default-signifies-exhaustive: true
-      # tcell.Key has one constant per key, and each handler lists only its own.
-      ignore-types:
-        - github.com/gdamore/tcell/v2.Key
     goconst:
       min-len: 3
       min-occurrences: 4

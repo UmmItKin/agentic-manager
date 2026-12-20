@@ -34,6 +34,8 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 		return true
 	case tcell.KeyRune:
 		return a.runeKey(scr, ev.Rune())
+	default:
+		// other keys do nothing
 	}
 
 	return false
@@ -207,6 +209,8 @@ func (a *app) filterKey(ev *tcell.EventKey) {
 		}
 	case tcell.KeyRune:
 		a.input += string(ev.Rune())
+	default:
+		// other keys do nothing
 	}
 }
 
@@ -243,6 +247,8 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 		case 'n', 'N', 'q':
 			a.cancelConfirm()
 		}
+	default:
+		// other keys do nothing
 	}
 }
 
@@ -283,6 +289,8 @@ func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
 		a.input = ""
 	case tcell.KeyRune:
 		a.input += string(ev.Rune())
+	default:
+		// other keys do nothing
 	}
 
 	return false, false
