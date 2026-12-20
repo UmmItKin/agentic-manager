@@ -34,6 +34,7 @@ func codexNames() map[string]string {
 	return names
 }
 
+// scanCodex lists the sessions in Codex's state database, with titles from session_index.jsonl.
 func scanCodex() []session {
 	db, err := openDB(filepath.Join(codexHome, "state_5.sqlite"), false)
 	if db == nil || err != nil {

@@ -11,8 +11,11 @@ import (
 	"time"
 )
 
+// errRunning is why a Claude session cannot be renamed from here while it runs.
 var errRunning = errors.New("session is running; rename it inside Claude with /rename")
 
+// liveSession is a running Claude process, as recorded in its file in the
+// sessions folder.
 type liveSession struct {
 	PID       int    `json:"pid"`
 	SessionID string `json:"sessionId"`
@@ -80,6 +83,13 @@ func renameSession(s session, title string) error {
 	case hAgy:
 		return renameAgy(s, title)
 	}
+	return renameClaude(s, title)
+}
+
+// renameClaude appends the title records to the transcript, keeping its
+// modification time so the list order does not change, then writes the sidecar
+// title file.
+func renameClaude(s session, title string) error {
 	info, err := os.Stat(s.path)
 	if err != nil {
 		return err
@@ -111,7 +121,11 @@ func renameSession(s session, title string) error {
 		return werr
 	}
 	os.Chtimes(s.path, info.ModTime(), info.ModTime())
+	return writeTitleFile(s, title)
+}
 
+// writeTitleFile atomically writes the sidecar file Claude Code reads the title from.
+func writeTitleFile(s session, title string) error {
 	p := titlePath(s.path)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err

@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// errProjectRunning is why a project cannot be moved while Claude runs in it.
 var errProjectRunning = errors.New("a session in this project is running; close Claude first")
 
 // projectRunning reports whether a live Claude Code process works in the project.
@@ -32,6 +33,7 @@ func projectRunning(project, path string) bool {
 	return false
 }
 
+// jsonEscape returns s escaped as the inside of a JSON string, without HTML escaping.
 func jsonEscape(s string) []byte {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

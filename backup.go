@@ -88,6 +88,7 @@ func backupSession(s session, dest string) (string, int, error) {
 	return dest, n, nil
 }
 
+// writeTarGz writes the regular files under roots as a tar.gz, with names relative to the home folder. A missing optional root is skipped. It returns the number of files.
 func writeTarGz(w io.Writer, roots []string) (int, error) {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
@@ -166,10 +167,25 @@ func importTarget(dest, name string) (string, error) {
 // files and whether any belong to agy.
 func importArchive(file, dest string) (int, bool, error) {
 	dest = expandPath(dest)
+	n, agy, err := checkArchive(file, dest)
+	if err != nil {
+		return 0, false, err
+	}
+	if err := extractArchive(file, dest); err != nil {
+		return 0, false, err
+	}
+	return n, agy, nil
+}
+
+// checkArchive reads the whole archive and refuses it if any entry is not a
+// plain file, would leave dest, or would replace an existing file. Nothing is
+// written. It returns the number of files and whether any belong to agy.
+func checkArchive(file, dest string) (int, bool, error) {
 	f, tr, err := openBackup(file)
 	if err != nil {
 		return 0, false, err
 	}
+	defer f.Close()
 	n, agy := 0, false
 	for {
 		h, err := tr.Next()
@@ -177,49 +193,49 @@ func importArchive(file, dest string) (int, bool, error) {
 			break
 		}
 		if err != nil {
-			f.Close()
 			return 0, false, err
 		}
 		if h.Typeflag == tar.TypeDir {
 			continue
 		}
 		if h.Typeflag != tar.TypeReg {
-			f.Close()
 			return 0, false, fmt.Errorf("unexpected entry %q in the archive", h.Name)
 		}
 		target, err := importTarget(dest, h.Name)
 		if err != nil {
-			f.Close()
 			return 0, false, err
 		}
 		if _, err := os.Lstat(target); err == nil {
-			f.Close()
 			return 0, false, fmt.Errorf("%s already exists; nothing imported", filepath.Base(target))
 		}
 		agy = agy || strings.HasPrefix(h.Name, ".gemini/")
 		n++
 	}
-	f.Close()
 	if n == 0 {
 		return 0, false, errors.New("the archive has no files")
 	}
+	return n, agy, nil
+}
 
-	f, tr, err = openBackup(file)
+// extractArchive writes the files of an archive that checkArchive accepted. It
+// never overwrites, and on failure it removes the files it already wrote.
+func extractArchive(file, dest string) error {
+	f, tr, err := openBackup(file)
 	if err != nil {
-		return 0, false, err
+		return err
 	}
 	defer f.Close()
 	var made []string
-	fail := func(err error) (int, bool, error) {
+	fail := func(err error) error {
 		for _, p := range made {
 			os.Remove(p)
 		}
-		return 0, false, err
+		return err
 	}
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
-			return n, agy, nil
+			return nil
 		}
 		if err != nil {
 			return fail(err)

@@ -29,6 +29,7 @@ func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 	return x
 }
 
+// fill paints blanks in style from x up to maxX.
 func fill(scr tcell.Screen, x, y, maxX int, style tcell.Style) {
 	for ; x < maxX; x++ {
 		scr.SetContent(x, y, ' ', nil, style)
@@ -73,6 +74,7 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	}
 }
 
+// draw paints one frame: the list or the preview, then the footer and any dialog.
 func (a *app) draw(scr tcell.Screen) {
 	scr.Clear()
 	w, h := scr.Size()
@@ -84,11 +86,19 @@ func (a *app) draw(scr tcell.Screen) {
 		a.drawPreview(scr, w, h)
 		return
 	}
+	a.drawList(scr, w, h)
+	a.drawFooter(scr, w, h)
+	a.drawModal(scr, w, h)
+	scr.Show()
+}
 
+// drawList draws the title, the column header and the visible rows, and
+// scrolls so the cursor stays on screen.
+func (a *app) drawList(scr tcell.Screen, w, h int) {
 	title, titleStyle := "✳ All sessions", styleTitle
 	if a.tool != 0 {
-		h := harness(a.tool - 1)
-		title, titleStyle = "✳ "+h.String()+" sessions", styleTitle.Foreground(harnessColor(h))
+		tool := harness(a.tool - 1)
+		title, titleStyle = "✳ "+tool.String()+" sessions", styleTitle.Foreground(harnessColor(tool))
 	}
 	put(scr, 0, 0, w, titleStyle, title)
 	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
@@ -104,7 +114,6 @@ func (a *app) draw(scr tcell.Screen) {
 	if a.offset > 0 && a.offset > len(a.view)-1 {
 		a.offset = max(len(a.view)-1, 0)
 	}
-
 	for i := 0; i < rows; i++ {
 		idx := a.offset + i
 		if idx >= len(a.view) {
@@ -115,34 +124,42 @@ func (a *app) draw(scr tcell.Screen) {
 	if len(a.view) == 0 {
 		put(scr, 0, 2, w, styleDim, "no matching sessions")
 	}
+}
 
+// drawFooter draws the key hint and, below it, the filter being typed, a
+// status message, or the selected session's id and folder.
+func (a *app) drawFooter(scr tcell.Screen, w, h int) {
 	put(scr, 0, h-2, w, styleDim, hint)
-	switch a.mode {
-	case modeFilter:
-		x := put(scr, 0, h-1, w, styleDim, "filter: ")
-		x = put(scr, x, h-1, w, styleYellow, a.input)
-		put(scr, x, h-1, w, styleDim, "_")
-	default:
-		if a.status != "" {
-			put(scr, 0, h-1, w, styleCyan, a.status)
-			break
-		}
-		x := 0
-		if a.filter != "" {
-			x = put(scr, x, h-1, w, styleDim, "filter: ")
-			x = put(scr, x, h-1, w, styleYellow, a.filter)
-			x = put(scr, x, h-1, w, styleDim, "  ")
-		}
-		if s, ok := a.selected(); ok {
-			x = put(scr, x, h-1, w, styleID, s.uuid)
-			x = put(scr, x, h-1, w, styleDim, "  ")
-			p := prettyPath(s.cwd)
-			if p == "" {
-				p = prettyPath(s.path)
-			}
-			put(scr, x, h-1, w, stylePath, p)
-		}
+	y := h - 1
+	if a.mode == modeFilter {
+		x := put(scr, 0, y, w, styleDim, "filter: ")
+		x = put(scr, x, y, w, styleYellow, a.input)
+		put(scr, x, y, w, styleDim, "_")
+		return
 	}
+	if a.status != "" {
+		put(scr, 0, y, w, styleCyan, a.status)
+		return
+	}
+	x := 0
+	if a.filter != "" {
+		x = put(scr, x, y, w, styleDim, "filter: ")
+		x = put(scr, x, y, w, styleYellow, a.filter)
+		x = put(scr, x, y, w, styleDim, "  ")
+	}
+	if s, ok := a.selected(); ok {
+		x = put(scr, x, y, w, styleID, s.uuid)
+		x = put(scr, x, y, w, styleDim, "  ")
+		p := prettyPath(s.cwd)
+		if p == "" {
+			p = prettyPath(s.path)
+		}
+		put(scr, x, y, w, stylePath, p)
+	}
+}
+
+// drawModal draws the dialog of the current mode over the list, if it has one.
+func (a *app) drawModal(scr tcell.Screen, w, h int) {
 	switch a.mode {
 	case modeConfirm:
 		a.drawConfirm(scr, w, h)
@@ -155,7 +172,6 @@ func (a *app) draw(scr tcell.Screen) {
 	case modeImport:
 		a.drawImport(scr, w, h)
 	}
-	scr.Show()
 }
 
 // dimBackdrop fades everything already drawn. Terminals cannot blur text, so

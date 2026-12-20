@@ -56,6 +56,7 @@ func harnessColor(h harness) tcell.Color {
 	}[h]
 }
 
+// harnessStyle is the bold style in a tool's brand color.
 func harnessStyle(h harness) tcell.Style {
 	return styleNormal.Foreground(harnessColor(h)).Bold(true)
 }

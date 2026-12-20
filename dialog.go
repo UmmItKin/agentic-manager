@@ -62,6 +62,7 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	}
 }
 
+// dlgLine is one row of a dialog. A selected row is highlighted to the edge.
 type dlgLine struct {
 	text     string
 	style    tcell.Style
@@ -188,6 +189,7 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	}
 }
 
+// drawBackup draws the backup dialog: which session, and the path to save to.
 func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	s := a.pending
 	if s == nil {
@@ -209,6 +211,7 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	}
 }
 
+// drawImport draws the import dialog: the backup to restore, and any error.
 func (a *app) drawImport(scr tcell.Screen, w, h int) {
 	lines := []dlgLine{
 		{"Import session backup", styleModalAccent, false},

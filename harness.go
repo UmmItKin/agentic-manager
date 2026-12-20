@@ -23,6 +23,7 @@ const (
 	hAgy
 )
 
+// String is the name shown in the list and used in backup file names.
 func (h harness) String() string {
 	return [...]string{"claude", "codex", "opencode", "agy"}[h]
 }

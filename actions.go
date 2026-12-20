@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// deleteSession deletes the session from its tool and reports the outcome in the status line. agy is refused while it runs.
 func (a *app) deleteSession(s session) {
 	if s.harness == hAgy {
 		if procRunning("agy") {
@@ -36,6 +37,7 @@ func (a *app) deleteSession(s session) {
 	a.status = "deleted " + short(s.uuid)
 }
 
+// setTitle shows a new title in the list without rescanning.
 func (a *app) setTitle(s session, title string) {
 	for i := range a.full {
 		if sameSession(a.full[i], s) {
@@ -59,6 +61,7 @@ func (a *app) claudeOnly(s session) bool {
 	return false
 }
 
+// archiveSelected archives the selected Claude session and drops it from the list.
 func (a *app) archiveSelected() {
 	s, ok := a.selected()
 	if !ok || !a.claudeOnly(s) {
@@ -83,6 +86,7 @@ func resumeDir(s session) string {
 	return projectPath(s.project)
 }
 
+// resume suspends the screen, runs `claude --resume` in the session's folder, then rescans the list.
 func (a *app) resume(scr tcell.Screen, s session) {
 	dir := resumeDir(s)
 	if dir == "" {

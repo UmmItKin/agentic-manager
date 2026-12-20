@@ -13,6 +13,7 @@ var (
 	sessionsDir = filepath.Join(homeDir(), ".claude", "sessions")
 )
 
+// homeDir is the user's home folder, or "." when it cannot be found.
 func homeDir() string {
 	h, err := os.UserHomeDir()
 	if err != nil {
@@ -48,6 +49,7 @@ func prettyPath(p string) string {
 // is not an ASCII letter or digit becomes "-".
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
+// projectKey turns a folder path into the name Claude Code gives its project folder.
 func projectKey(path string) string { return nonAlnum.ReplaceAllString(path, "-") }
 
 // expandPath turns "~/x" or a relative path into a clean absolute path.

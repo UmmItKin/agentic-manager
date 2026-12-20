@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// normalKey handles a key in the session list. It reports true to quit.
 func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	a.status = ""
 	switch ev.Key() {
@@ -16,17 +17,11 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyDown:
 		a.move(1)
 	case tcell.KeyEnter:
-		if s, ok := a.selected(); ok && (s.harness == hAgy || a.claudeOnly(s)) {
-			w, _ := scr.Size()
-			a.preview = buildPreview(s, w)
-			a.pvOffset = 0
-			a.mode = modePreview
-		}
+		a.askPreview(scr)
 	case tcell.KeyHome:
 		a.cur = 0
 	case tcell.KeyEnd:
-		a.cur = len(a.view) - 1
-		a.clamp()
+		a.last()
 	case tcell.KeyTab:
 		a.nextTool()
 		a.cur, a.offset = 0, 0
@@ -34,85 +29,144 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyEsc:
 		return true
 	case tcell.KeyRune:
-		switch ev.Rune() {
-		case 'q':
-			return true
-		case 'j':
-			a.move(1)
-		case 'k':
-			a.move(-1)
-		case 'g':
-			a.cur = 0
-		case 'G':
-			a.cur = len(a.view) - 1
-			a.clamp()
-		case '/':
-			a.mode = modeFilter
-			a.input = ""
-		case 'a':
-			a.archiveSelected()
-		case 'm':
-			if s, ok := a.selected(); ok && a.claudeOnly(s) {
-				old := projectPath(s.project)
-				if projectRunning(s.project, old) {
-					a.status = errProjectRunning.Error()
-					break
-				}
-				a.pending = &s
-				a.moveFrom = old
-				a.input = prettyPath(old)
-				a.mode = modeMove
-			}
-		case 'i':
-			a.importErr = ""
-			os.MkdirAll(expandPath(backupDir), 0o755) // so the folder exists and Tab can list it
-			a.input = backupDir + "/"
-			a.mode = modeImport
-		case 'b':
-			if s, ok := a.selected(); ok {
-				if _, err := backupRoots(s); err != nil {
-					a.status = err.Error()
-					break
-				}
-				a.pending = &s
-				a.input = backupDefault(s)
-				a.mode = modeBackup
-			}
-		case 'n':
-			if s, ok := a.selected(); ok {
-				if err := canRename(s); err != nil {
-					a.status = err.Error()
-					break
-				}
-				a.pending = &s
-				a.input = s.title
-				if s.title == "(no title)" {
-					a.input = ""
-				}
-				a.mode = modeRename
-			}
-		case 'd':
-			if s, ok := a.selected(); ok && (s.harness == hAgy || a.claudeOnly(s)) {
-				a.pending = &s
-				a.confirm = 0
-				a.kids = 0
-				if s.harness == hAgy {
-					a.kids = agySubagents(s.uuid)
-				}
-				a.mode = modeConfirm
-			}
-		case 'r':
-			if s, ok := a.selected(); ok && a.claudeOnly(s) {
-				a.resume(scr, s)
-			}
-		case 'R':
-			a.reload()
-			a.status = fmt.Sprintf("%d sessions", len(a.full))
-		}
+		return a.runeKey(scr, ev.Rune())
 	}
 	return false
 }
 
+// runeKey handles a letter key in the session list. It reports true to quit.
+func (a *app) runeKey(scr tcell.Screen, r rune) bool {
+	switch r {
+	case 'q':
+		return true
+	case 'j':
+		a.move(1)
+	case 'k':
+		a.move(-1)
+	case 'g':
+		a.cur = 0
+	case 'G':
+		a.last()
+	case '/':
+		a.mode = modeFilter
+		a.input = ""
+	case 'a':
+		a.archiveSelected()
+	case 'm':
+		a.askMove()
+	case 'i':
+		a.askImport()
+	case 'b':
+		a.askBackup()
+	case 'n':
+		a.askRename()
+	case 'd':
+		a.askDelete()
+	case 'r':
+		if s, ok := a.selected(); ok && a.claudeOnly(s) {
+			a.resume(scr, s)
+		}
+	case 'R':
+		a.reload()
+		a.status = fmt.Sprintf("%d sessions", len(a.full))
+	}
+	return false
+}
+
+// last moves the cursor to the final session.
+func (a *app) last() {
+	a.cur = len(a.view) - 1
+	a.clamp()
+}
+
+// askPreview opens the conversation preview. Claude and agy have one.
+func (a *app) askPreview(scr tcell.Screen) {
+	s, ok := a.selected()
+	if !ok || (s.harness != hAgy && !a.claudeOnly(s)) {
+		return
+	}
+	w, _ := scr.Size()
+	a.preview = buildPreview(s, w)
+	a.pvOffset = 0
+	a.mode = modePreview
+}
+
+// askMove opens the move dialog unless a session of the project is running.
+func (a *app) askMove() {
+	s, ok := a.selected()
+	if !ok || !a.claudeOnly(s) {
+		return
+	}
+	old := projectPath(s.project)
+	if projectRunning(s.project, old) {
+		a.status = errProjectRunning.Error()
+		return
+	}
+	a.pending = &s
+	a.moveFrom = old
+	a.input = prettyPath(old)
+	a.mode = modeMove
+}
+
+// askImport opens the import dialog on the backup folder, creating it so Tab
+// has something to list.
+func (a *app) askImport() {
+	a.importErr = ""
+	os.MkdirAll(expandPath(backupDir), 0o755)
+	a.input = backupDir + "/"
+	a.mode = modeImport
+}
+
+// askBackup opens the backup dialog, or says why this session cannot be backed up.
+func (a *app) askBackup() {
+	s, ok := a.selected()
+	if !ok {
+		return
+	}
+	if _, err := backupRoots(s); err != nil {
+		a.status = err.Error()
+		return
+	}
+	a.pending = &s
+	a.input = backupDefault(s)
+	a.mode = modeBackup
+}
+
+// askRename opens the rename dialog, or says why this session cannot be renamed.
+func (a *app) askRename() {
+	s, ok := a.selected()
+	if !ok {
+		return
+	}
+	if err := canRename(s); err != nil {
+		a.status = err.Error()
+		return
+	}
+	a.pending = &s
+	a.input = s.title
+	if s.title == "(no title)" {
+		a.input = ""
+	}
+	a.mode = modeRename
+}
+
+// askDelete opens the delete confirmation. For agy it counts the subagent
+// conversations that go with the session.
+func (a *app) askDelete() {
+	s, ok := a.selected()
+	if !ok || (s.harness != hAgy && !a.claudeOnly(s)) {
+		return
+	}
+	a.pending = &s
+	a.confirm = 0
+	a.kids = 0
+	if s.harness == hAgy {
+		a.kids = agySubagents(s.uuid)
+	}
+	a.mode = modeConfirm
+}
+
+// filterKey edits the list filter. Enter applies it and Esc drops what was typed.
 func (a *app) filterKey(ev *tcell.EventKey) {
 	switch ev.Key() {
 	case tcell.KeyEnter:
@@ -134,6 +188,8 @@ func (a *app) filterKey(ev *tcell.EventKey) {
 	}
 }
 
+// confirmKey handles the delete confirmation. Enter takes the highlighted
+// choice, y deletes at once, and Esc, n or q cancel.
 func (a *app) confirmKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -205,6 +261,7 @@ func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
 	return false, false
 }
 
+// renameKey edits the new title. Enter renames the session and Esc cancels.
 func (a *app) renameKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -234,6 +291,7 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 	}
 }
 
+// backupKey edits the backup path. Enter writes the archive and Esc cancels.
 func (a *app) backupKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {
@@ -307,6 +365,7 @@ func (a *app) importKey(ev *tcell.EventKey) {
 	}
 }
 
+// moveKey edits the new project path. Enter moves the project and Esc cancels.
 func (a *app) moveKey(ev *tcell.EventKey) {
 	s := a.pending
 	if s == nil {

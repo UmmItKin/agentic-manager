@@ -12,6 +12,7 @@ import (
 	"time"
 )
 
+// session is one conversation of one tool, as the list shows it.
 type session struct {
 	harness harness
 	project string
@@ -43,10 +44,12 @@ type titleFile struct {
 	At          string `json:"at,omitempty"`
 }
 
+// titlePath is where Claude Code keeps a transcript's custom title, inside its sidecar folder.
 func titlePath(transcript string) string {
 	return filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "custom-title.json")
 }
 
+// userText returns the text of a user message, whether it is a plain string or a list of blocks.
 func userText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -192,6 +195,7 @@ func scanClaude(projectFilter string) []session {
 	return out
 }
 
+// humanSize formats a byte count in K, or in M from 1 MiB.
 func humanSize(n int64) string {
 	if n >= 1<<20 {
 		return fmt.Sprintf("%.1fM", float64(n)/float64(1<<20))
@@ -235,6 +239,7 @@ func archiveSession(s session) (string, error) {
 	return dest, nil
 }
 
+// short is the first 8 characters of an id.
 func short(uuid string) string {
 	if len(uuid) > 8 {
 		return uuid[:8]

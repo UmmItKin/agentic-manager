@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// scanOpenCode lists the top-level sessions in OpenCode's database.
 func scanOpenCode() []session {
 	db, err := openDB(openCodeDB, false)
 	if db == nil || err != nil {

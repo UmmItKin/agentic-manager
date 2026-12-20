@@ -11,11 +11,13 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
+// previewLine is one styled row of the conversation preview.
 type previewLine struct {
 	text  string
 	style tcell.Style
 }
 
+// message is one turn of a conversation, with who said it.
 type message struct {
 	role string
 	text string
@@ -84,6 +86,7 @@ func wrap(text string, width int) []string {
 	return lines
 }
 
+// buildPreview reads the end of the session's conversation and wraps it to the screen width.
 func buildPreview(s session, width int) []previewLine {
 	w := width - 3
 	if w < 10 {
@@ -117,6 +120,7 @@ func buildPreview(s session, width int) []previewLine {
 	return out
 }
 
+// previewKey scrolls the preview and closes it on Esc or Enter.
 func (a *app) previewKey(ev *tcell.EventKey) {
 	switch ev.Key() {
 	case tcell.KeyEsc, tcell.KeyEnter:
@@ -151,6 +155,7 @@ func (a *app) previewKey(ev *tcell.EventKey) {
 	}
 }
 
+// previewScroll scrolls the preview by d rows, within its length.
 func (a *app) previewScroll(d int) {
 	a.pvOffset += d
 	a.clampPreview()
@@ -170,6 +175,7 @@ func (a *app) clampPreview() {
 	}
 }
 
+// drawPreview draws the preview over the whole screen.
 func (a *app) drawPreview(scr tcell.Screen, w, h int) {
 	rows := h - 2
 	a.pvRows = rows

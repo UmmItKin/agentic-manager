@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -172,23 +173,28 @@ func deleteAgy(s session) (int, error) {
 	if err := tx.QueryRow(`select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
 		return 0, errNotFound
 	}
-	ids := []string{s.uuid}
-	for i := 0; i < len(ids); i++ {
-		rows, err := tx.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
-		if err != nil {
-			return 0, err
-		}
-		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				ids = append(ids, id)
-			}
-		}
-		rows.Close()
+	ids, err := agyDescendants(tx, s.uuid)
+	if err != nil {
+		return 0, err
 	}
+	if err := dropAgyRows(tx, ids); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if err := removeAgyFiles(ids, parent, s.uuid); err != nil {
+		return len(ids), fmt.Errorf("deleted from the list, but some files remain: %w", err)
+	}
+	return len(ids), nil
+}
+
+// dropAgyRows deletes the list, search and parent rows of the conversations. An
+// id that is not a plain name is refused, because it is later joined to a path.
+func dropAgyRows(tx *sql.Tx, ids []string) error {
 	for _, id := range ids {
 		if id == "" || filepath.Base(id) != id || id == "." || id == ".." {
-			return 0, fmt.Errorf("refusing odd conversation id %q", id)
+			return fmt.Errorf("refusing odd conversation id %q", id)
 		}
 		for _, q := range []string{
 			`delete from conversation_summaries where conversation_id = ?`,
@@ -196,14 +202,23 @@ func deleteAgy(s session) (int, error) {
 			`delete from conversation_parents where conversation_id = ?`,
 		} {
 			if _, err := tx.Exec(q, id); err != nil {
-				return 0, err
+				return err
 			}
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
+	return nil
+}
+
+// removeAgyFiles deletes what the conversations keep on disk, then the entry a
+// parent keeps for the one that was deleted. It carries on after a failure and
+// returns the first one.
+func removeAgyFiles(ids []string, parent, deleted string) error {
 	var first error
+	remove := func(err error) {
+		if err != nil && !os.IsNotExist(err) && first == nil {
+			first = err
+		}
+	}
 	for _, id := range ids {
 		for _, p := range []string{
 			filepath.Join(agyHome, "conversations", id+".db"),
@@ -211,50 +226,53 @@ func deleteAgy(s session) (int, error) {
 			filepath.Join(agyHome, "conversations", id+".db-shm"),
 			filepath.Join(agyHome, "annotations", id+".pbtxt"),
 		} {
-			if err := os.Remove(p); err != nil && !os.IsNotExist(err) && first == nil {
-				first = err
-			}
+			remove(os.Remove(p))
 		}
-		if err := os.RemoveAll(filepath.Join(agyHome, "brain", id)); err != nil && first == nil {
-			first = err
-		}
+		remove(os.RemoveAll(filepath.Join(agyHome, "brain", id)))
 	}
 	if parent != "" && filepath.Base(parent) == parent {
-		d := filepath.Join(agyHome, "brain", parent, ".system_generated", "subagents", s.uuid+".json")
-		if err := os.Remove(d); err != nil && !os.IsNotExist(err) && first == nil {
-			first = err
-		}
+		remove(os.Remove(filepath.Join(agyHome, "brain", parent, ".system_generated", "subagents", deleted+".json")))
 	}
-	if first != nil {
-		return len(ids), fmt.Errorf("deleted from the list, but some files remain: %w", first)
-	}
-	return len(ids), nil
+	return first
 }
 
 // agySubagents counts the conversations under id, so the delete dialog can say
 // how many go with it.
 func agySubagents(id string) int { return len(agyFamily(id)) - 1 }
 
-// agyFamily lists a conversation and the subagent conversations under it.
-func agyFamily(id string) []string {
+// agyQuerier is the read side of *sql.DB and *sql.Tx.
+type agyQuerier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+// agyDescendants returns id followed by every subagent conversation under it,
+// found breadth first through parent_conversation_id.
+func agyDescendants(q agyQuerier, id string) ([]string, error) {
 	ids := []string{id}
-	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
-	if db == nil || err != nil {
-		return ids
-	}
-	defer db.Close()
 	for i := 0; i < len(ids); i++ {
-		rows, err := db.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
+		rows, err := q.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
 		if err != nil {
-			break
+			return ids, err
 		}
 		for rows.Next() {
-			var c string
-			if rows.Scan(&c) == nil {
-				ids = append(ids, c)
+			var child string
+			if rows.Scan(&child) == nil {
+				ids = append(ids, child)
 			}
 		}
 		rows.Close()
 	}
+	return ids, nil
+}
+
+// agyFamily lists a conversation and the subagent conversations under it. A
+// missing or unreadable database leaves just the conversation itself.
+func agyFamily(id string) []string {
+	db, err := openDB(filepath.Join(agyHome, "conversation_summaries.db"), false)
+	if db == nil || err != nil {
+		return []string{id}
+	}
+	defer db.Close()
+	ids, _ := agyDescendants(db, id)
 	return ids
 }

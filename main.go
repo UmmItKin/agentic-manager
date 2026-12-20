@@ -11,6 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// main reads the flags, opens the screen and runs the UI.
 func main() {
 	var projectFilter string
 	flag.StringVar(&projectFilter, "p", "", "only project folders whose name contains this text")

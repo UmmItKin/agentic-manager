@@ -6,8 +6,10 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// hint is the key help line under the list.
 const hint = "j/k move  g/G  enter preview  / filter  a archive  n rename  b backup  i import  m move  d delete  r resume  R refresh  q quit"
 
+// mode says which keys and which dialog are active.
 type mode int
 
 const (
@@ -21,6 +23,7 @@ const (
 	modeImport
 )
 
+// app is the whole UI state: the sessions, the cursor, and the state of the open dialog.
 type app struct {
 	full      []session
 	view      []session
@@ -43,12 +46,14 @@ type app struct {
 	pvRows    int
 }
 
+// reload rescans every tool and reapplies the filter.
 func (a *app) reload() {
 	a.full = scan(a.project)
 	a.applyFilter()
 	a.clamp()
 }
 
+// applyFilter rebuilds the visible list from the text filter and the tool filter.
 func (a *app) applyFilter() {
 	f := strings.ToLower(a.filter)
 	a.view = make([]session, 0, len(a.full))
@@ -78,6 +83,7 @@ func (a *app) nextTool() {
 	}
 }
 
+// clamp keeps the cursor and scroll offset inside the visible list.
 func (a *app) clamp() {
 	if len(a.view) == 0 {
 		a.cur = 0
@@ -91,6 +97,7 @@ func (a *app) clamp() {
 	}
 }
 
+// selected returns the session under the cursor, if the list is not empty.
 func (a *app) selected() (session, bool) {
 	if a.cur < 0 || a.cur >= len(a.view) {
 		return session{}, false
@@ -98,11 +105,13 @@ func (a *app) selected() (session, bool) {
 	return a.view[a.cur], true
 }
 
+// move moves the cursor by d rows.
 func (a *app) move(d int) {
 	a.cur += d
 	a.clamp()
 }
 
+// remove drops a session from the list without rescanning.
 func (a *app) remove(s session) {
 	for i := range a.full {
 		if sameSession(a.full[i], s) {
@@ -114,6 +123,7 @@ func (a *app) remove(s session) {
 	a.clamp()
 }
 
+// run draws the screen and handles events until a key asks to quit.
 func (a *app) run(scr tcell.Screen) {
 	scr.HideCursor()
 	for {
