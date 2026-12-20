@@ -128,53 +128,78 @@ func restore(saved []savedFile) error {
 	return first
 }
 
+// moveTarget checks that project may move to newPath and returns the new
+// project key, the project's old path and its two folders. Nothing is changed.
+func moveTarget(project, newPath string) (newKey, oldPath, src, dst string, err error) {
+	if newPath == "" || newPath == "/" {
+		return "", "", "", "", errors.New("empty path")
+	}
+
+	newKey = projectKey(newPath)
+	if newKey == project {
+		return "", "", "", "", errors.New("that is the project's current path")
+	}
+
+	oldPath = projectPath(project)
+	if projectRunning(project, oldPath) {
+		return "", "", "", "", errProjectRunning
+	}
+
+	src = filepath.Join(projectsDir, project)
+
+	dst = filepath.Join(projectsDir, newKey)
+	if _, err := os.Lstat(dst); err == nil {
+		return "", "", "", "", errors.New("a project for that path already exists")
+	}
+
+	return newKey, oldPath, src, dst, nil
+}
+
+// readTranscripts reads every transcript of a project folder, subagent ones
+// included, with the mode and time each must get back. An unreadable one is an
+// error, so the move can be refused before anything changes.
+func readTranscripts(src string) ([]savedFile, error) {
+	files, _ := filepath.Glob(filepath.Join(src, "*.jsonl"))
+	subagents, _ := filepath.Glob(filepath.Join(src, "*", "subagents", "*.jsonl"))
+
+	var saved []savedFile
+
+	for _, f := range append(files, subagents...) {
+		info, err := os.Stat(f)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
+		}
+
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
+		}
+
+		saved = append(saved, savedFile{f, data, info.Mode().Perm(), info.ModTime()})
+	}
+
+	return saved, nil
+}
+
 // moveProject re-points a project at newPath, as if the folder had always been
 // opened from there: the project folder is renamed to the new key (memory and
 // per-session folders go with it) and the "cwd" paths in its transcripts are
 // rewritten. Nothing outside ~/.claude/projects is touched, and the repo
 // folder itself is not moved. It returns the new folder name and the number of
 // transcripts rewritten.
-func moveProject(project, newPath string) (string, int, error) { //nolint:gocyclo // the step order is formally verified, see the formal-verify-move-project skill
+func moveProject(project, newPath string) (string, int, error) {
 	newPath = expandPath(newPath)
-	if newPath == "" || newPath == "/" {
-		return "", 0, errors.New("empty path")
+
+	newKey, oldPath, src, dst, err := moveTarget(project, newPath)
+	if err != nil {
+		return "", 0, err
 	}
 
-	newKey := projectKey(newPath)
-	if newKey == project {
-		return "", 0, errors.New("that is the project's current path")
-	}
-
-	oldPath := projectPath(project)
-	if projectRunning(project, oldPath) {
-		return "", 0, errProjectRunning
-	}
-
-	src := filepath.Join(projectsDir, project)
-
-	dst := filepath.Join(projectsDir, newKey)
-	if _, err := os.Lstat(dst); err == nil {
-		return "", 0, errors.New("a project for that path already exists")
-	}
-
-	files, _ := filepath.Glob(filepath.Join(src, "*.jsonl"))
-	subagents, _ := filepath.Glob(filepath.Join(src, "*", "subagents", "*.jsonl"))
 	// Read every transcript before anything changes. An unreadable one refuses
 	// the move, and the kept bytes let a failed move put the others back.
-	var saved []savedFile
-
-	for _, f := range append(files, subagents...) {
-		info, err := os.Stat(f)
-		if err != nil {
-			return "", 0, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
-		}
-
-		data, err := os.ReadFile(f)
-		if err != nil {
-			return "", 0, fmt.Errorf("cannot read %s; the project was not moved: %w", filepath.Base(f), err)
-		}
-
-		saved = append(saved, savedFile{f, data, info.Mode().Perm(), info.ModTime()})
+	saved, err := readTranscripts(src)
+	if err != nil {
+		return "", 0, err
 	}
 	// Rewrite the transcripts, then rename the folder. A failure at either step
 	// puts every changed transcript back, so the project is either fully moved
