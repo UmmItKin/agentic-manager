@@ -30,7 +30,7 @@
       "key": "ENTER"
     },
     {
-      "expect": "no such file"
+      "expect": "that is a folder"
     },
     {
       "key": "ESC"

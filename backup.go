@@ -13,9 +13,12 @@ import (
 	"time"
 )
 
+// backupDir is where backups go unless the dialog says otherwise.
+var backupDir = filepath.Join("~", "Downloads", "agentic-manager-bak")
+
 // backupDefault is the path the backup dialog suggests.
 func backupDefault(s session) string {
-	return filepath.Join("~", "Downloads", "agentic-manager",
+	return filepath.Join(backupDir,
 		fmt.Sprintf("%s-%s-%s.tar.gz", s.harness, short(s.uuid), time.Now().Format("20060102")))
 }
 

@@ -572,7 +572,8 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 			}
 		case 'i':
 			a.importFile, a.importErr = "", ""
-			a.input = filepath.Join("~", "Downloads", "agentic-manager") + "/"
+			os.MkdirAll(expandPath(backupDir), 0o755) // so the folder exists and Tab can list it
+			a.input = backupDir + "/"
 			a.mode = modeImport
 		case 'b':
 			if s, ok := a.selected(); ok {
