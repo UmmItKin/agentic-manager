@@ -53,7 +53,7 @@ func readConversation(path string, limit int) []message {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	r := bufio.NewReaderSize(f, 1<<20)
 

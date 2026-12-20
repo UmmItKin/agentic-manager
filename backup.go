@@ -141,7 +141,7 @@ func writeTarGz(w io.Writer, roots []string) (int, error) {
 			if err != nil {
 				return err
 			}
-			defer f.Close()
+			defer closeQuietly(f)
 
 			if _, err := io.Copy(tw, f); err != nil {
 				return err
@@ -219,7 +219,7 @@ func checkArchive(file, dest string) (int, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	n, agy := 0, false
 
@@ -268,7 +268,7 @@ func extractArchive(file, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	var made []string
 

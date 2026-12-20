@@ -28,7 +28,7 @@ func TestBackupWritesSessionAndSidecarRelativeToHome(t *testing.T) {
 	}
 
 	f, _ := os.Open(got)
-	defer f.Close()
+	defer closeQuietly(f)
 
 	gz, err := gzip.NewReader(f)
 	if err != nil {
@@ -90,7 +90,7 @@ func writeTestTar(t *testing.T, path string, files map[string]string) {
 	}
 }
 
-func TestImportRestoresRefusesOverwriteAndEscapes(t *testing.T) {
+func TestImportRestoresFilesAndRefusesToOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "projects", "p", "s1.jsonl")
 	mustMkdir(t, filepath.Join(dir, "projects", "p", "s1"))
@@ -102,7 +102,7 @@ func TestImportRestoresRefusesOverwriteAndEscapes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Round trip into an empty folder: the files come back with their content and time.
+	// Round trip into an empty folder: the files come back with their content.
 	out := filepath.Join(dir, "restore")
 
 	n, _, err := importArchive(arc, out)
@@ -132,6 +132,10 @@ func TestImportRestoresRefusesOverwriteAndEscapes(t *testing.T) {
 	if _, _, err := importArchive(arc, out); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("overwrite must be refused, got %v", err)
 	}
+}
+
+func TestImportRefusesEscapesAndNonArchives(t *testing.T) {
+	dir := t.TempDir()
 
 	// An entry that climbs out of the destination is refused before anything is written.
 	evil := filepath.Join(dir, "evil.tar.gz")

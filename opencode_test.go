@@ -39,7 +39,7 @@ func TestOpenCodeListsTopLevelAndRenames(t *testing.T) {
 	}
 
 	db, _ := sql.Open("sqlite", openCodeDB)
-	defer db.Close()
+	defer closeQuietly(db)
 
 	var legacy string
 	if err := db.QueryRowContext(context.Background(), `select title from session where id='ses_1'`).Scan(&legacy); err != nil {

@@ -23,7 +23,7 @@ func makeDB(t *testing.T, path string, stmts ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	for _, s := range stmts {
 		if _, err := db.ExecContext(context.Background(), s); err != nil {

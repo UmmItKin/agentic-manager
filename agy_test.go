@@ -42,7 +42,7 @@ func TestAgyRenameUpdatesSearchIndex(t *testing.T) {
 	}
 
 	db, _ := sql.Open("sqlite", filepath.Join(agyHome, "conversation_summaries.db"))
-	defer db.Close()
+	defer closeQuietly(db)
 
 	hit := countRows(t, db, `select count(*) from conversations_fts where conversations_fts match 'Renamed'`)
 
@@ -90,7 +90,11 @@ func TestAgyPreviewReadsTranscript(t *testing.T) {
 	}
 }
 
-func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
+// agyFamilyFixture seeds a parent p with a subagent c, whose own subagent is
+// g, and an unrelated conversation, with their files. It returns the summary
+// database path.
+func agyFamilyFixture(t *testing.T) string {
+	t.Helper()
 	pointTools(t)
 
 	db := filepath.Join(agyHome, "conversation_summaries.db")
@@ -111,10 +115,32 @@ func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
 		}
 	}
 
+	return db
+}
+
+// requireGone fails the test when a conversation's database or brain folder remains.
+func requireGone(t *testing.T, ids ...string) {
+	t.Helper()
+
+	for _, id := range ids {
+		for _, f := range []string{
+			filepath.Join(agyHome, "conversations", id+".db"),
+			filepath.Join(agyHome, "brain", id),
+		} {
+			if _, err := os.Stat(f); !os.IsNotExist(err) {
+				t.Fatalf("%s should be gone", f)
+			}
+		}
+	}
+}
+
+func TestAgyDeleteOfASubagentAlsoDropsTheParentsEntry(t *testing.T) {
+	agyFamilyFixture(t)
+
 	if n := agySubagents("p"); n != 2 {
 		t.Fatalf("p has 2 conversations under it, counted %d", n)
 	}
-	// A lone subagent goes, and so does its entry in the parent's folder.
+
 	entry := filepath.Join(agyHome, "brain", "c", ".system_generated", "subagents", "g.json")
 	mustMkdir(t, filepath.Dir(entry))
 	mustWrite(t, entry, []byte("{}"))
@@ -130,22 +156,17 @@ func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(agyHome, "brain", "c")); err != nil {
 		t.Fatal("deleting a subagent removed its parent's folder")
 	}
+}
+
+func TestAgyDeleteOfAParentTakesItsSubagentsOnly(t *testing.T) {
+	db := agyFamilyFixture(t)
 
 	n, err := deleteAgy(session{harness: hAgy, uuid: "p"})
-	if err != nil || n != 2 {
-		t.Fatalf("want 2 conversations deleted, got %d, %v", n, err)
+	if err != nil || n != 3 {
+		t.Fatalf("want 3 conversations deleted, got %d, %v", n, err)
 	}
 
-	for _, id := range []string{"p", "c", "g"} {
-		for _, f := range []string{
-			filepath.Join(agyHome, "conversations", id+".db"),
-			filepath.Join(agyHome, "brain", id),
-		} {
-			if _, err := os.Stat(f); !os.IsNotExist(err) {
-				t.Fatalf("%s should be gone", f)
-			}
-		}
-	}
+	requireGone(t, "p", "c", "g")
 
 	for _, f := range []string{filepath.Join(agyHome, "conversations", "other.db"), filepath.Join(agyHome, "brain", "other")} {
 		if _, err := os.Stat(f); err != nil {
@@ -154,7 +175,7 @@ func TestAgyDeleteTakesSubagentsAndTheParentsEntry(t *testing.T) {
 	}
 
 	d, _ := sql.Open("sqlite", db)
-	defer d.Close()
+	defer closeQuietly(d)
 
 	left := countRows(t, d, `select count(*) from conversation_summaries`)
 	fts := countRows(t, d, `select count(*) from conversations_fts`)

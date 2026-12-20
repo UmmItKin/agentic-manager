@@ -12,13 +12,13 @@ func scanOpenCode() []session {
 	if db == nil || err != nil {
 		return nil
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	rows, err := db.QueryContext(context.Background(), `select id, coalesce(directory,''), coalesce(title,''), time_updated from session_v2 where parent_id is null`)
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []session
 
@@ -56,13 +56,13 @@ func renameOpenCode(s session, title string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackQuietly(tx)
 
 	res, err := tx.ExecContext(context.Background(), `update session_v2 set title = ? where id = ?`, title, s.uuid)
 	if err != nil {

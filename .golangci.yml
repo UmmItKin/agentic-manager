@@ -103,11 +103,6 @@ linters:
     - zerologlint # zerolog usage — only for zerolog users
 
   exclusions:
-    rules:
-      # A test reads top to bottom as one scenario, so its branches are checks.
-      - path: _test\.go
-        linters:
-          - gocyclo
     paths:
       - vendor$
       - third_party$
@@ -119,14 +114,6 @@ linters:
       threshold: 100 # lower => stricter (tokens)
     errcheck:
       check-type-assertions: true
-      # Closing a handle that was only read, or one on an error path, or rolling
-      # back after a failed step, has no useful recovery. Closes after a write
-      # are checked in the code.
-      exclude-functions:
-        - (*os.File).Close
-        - (*database/sql.DB).Close
-        - (*database/sql.Rows).Close
-        - (*database/sql.Tx).Rollback
     funlen:
       lines: 120
       statements: 80

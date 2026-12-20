@@ -132,7 +132,7 @@ func readMeta(path string) (title, cwd string) {
 	if err != nil {
 		return noTitle, ""
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	var m metaScan
 

@@ -10,53 +10,69 @@ import (
 	"time"
 )
 
-func TestMoveProject(t *testing.T) {
+const (
+	moveOldPath = "/old/proj"
+	moveNewPath = "/new/place"
+)
+
+// moveFix is a project folder with one transcript, one subagent transcript and
+// the per-session files that must travel with it.
+type moveFix struct {
+	key, src, tr, body string
+	mt                 time.Time
+}
+
+func newMoveFixture(t *testing.T) moveFix {
+	t.Helper()
+
 	dir := t.TempDir()
 	oldProjects, oldLive := projectsDir, sessionsDir
-
 	projectsDir, sessionsDir = filepath.Join(dir, "projects"), filepath.Join(dir, "live")
-	defer func() { projectsDir, sessionsDir = oldProjects, oldLive }()
 
+	t.Cleanup(func() { projectsDir, sessionsDir = oldProjects, oldLive })
 	mustMkdir(t, sessionsDir)
 
-	const oldPath, newPath = "/old/proj", "/new/place"
+	f := moveFix{key: projectKey(moveOldPath), mt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	f.src = filepath.Join(projectsDir, f.key)
+	mustMkdir(t, filepath.Join(f.src, "abc", "tool-results"))
+	mustMkdir(t, filepath.Join(f.src, "memory"))
+	mustWrite(t, filepath.Join(f.src, "memory", "m.md"), []byte("mem"))
+	mustWrite(t, filepath.Join(f.src, "abc", "custom-title.json"), []byte(`{"customTitle":"t"}`))
 
-	key := projectKey(oldPath)
-	src := filepath.Join(projectsDir, key)
-	mustMkdir(t, filepath.Join(src, "abc", "tool-results"))
-	mustMkdir(t, filepath.Join(src, "memory"))
-	mustWrite(t, filepath.Join(src, "memory", "m.md"), []byte("mem"))
-	mustWrite(t, filepath.Join(src, "abc", "custom-title.json"), []byte(`{"customTitle":"t"}`))
-
-	body := `{"type":"user","cwd":"/old/proj","message":{"content":"a"}}` + "\n" +
+	f.body = `{"type":"user","cwd":"/old/proj","message":{"content":"a"}}` + "\n" +
 		`{"type":"user","cwd":"/old/proj/sub dir","message":{"content":"b"}}` + "\n" +
 		`{"type":"user","cwd":"/old/proj2","message":{"content":"c"}}` + "\n" +
 		`{"type":"user","cwd":"/old/projX/old/proj","message":{"content":"d \"cwd\":\"/old/proj\""}}` + "\n"
-	tr := filepath.Join(src, "abc.jsonl")
-	mustWrite(t, tr, []byte(body))
+	f.tr = filepath.Join(f.src, "abc.jsonl")
+	mustWrite(t, f.tr, []byte(f.body))
 
-	if err := os.Chmod(tr, 0o640); err != nil { //nolint:gosec // the move must keep a group-readable mode // the move must keep this mode
+	if err := os.Chmod(f.tr, 0o640); err != nil { //nolint:gosec // the move must keep a group-readable mode
 		t.Fatal(err)
 	}
 
-	subDir := filepath.Join(src, "abc", "subagents")
+	subDir := filepath.Join(f.src, "abc", "subagents")
 	mustMkdir(t, subDir)
 	mustWrite(t, filepath.Join(subDir, "agent-1.jsonl"), []byte(`{"cwd":"/old/proj/sub dir","isSidechain":true}`+"\n"))
 
-	mt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := os.Chtimes(tr, mt, mt); err != nil {
+	if err := os.Chtimes(f.tr, f.mt, f.mt); err != nil {
 		t.Fatal(err)
 	}
+
+	return f
+}
+
+func TestMoveProjectRefusals(t *testing.T) {
+	f := newMoveFixture(t)
 
 	// A live session in the project blocks the move and leaves it untouched.
 	live := fmt.Sprintf(`{"pid":%d,"sessionId":"abc","cwd":"/old/proj"}`, os.Getpid())
 	mustWrite(t, filepath.Join(sessionsDir, "1.json"), []byte(live))
 
-	if _, _, err := moveProject(key, newPath); !errors.Is(err, errProjectRunning) {
+	if _, _, err := moveProject(f.key, moveNewPath); !errors.Is(err, errProjectRunning) {
 		t.Fatalf("running project: err = %v", err)
 	}
 
-	if _, err := os.Stat(tr); err != nil {
+	if _, err := os.Stat(f.tr); err != nil {
 		t.Fatal("running project was moved")
 	}
 
@@ -64,23 +80,34 @@ func TestMoveProject(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := moveProject(key, oldPath); err == nil {
+	if _, _, err := moveProject(f.key, moveOldPath); err == nil {
 		t.Fatal("moving onto the same path was accepted")
 	}
 
-	newKey, n, err := moveProject(key, newPath)
-	if err != nil || n != 2 || newKey != projectKey(newPath) {
+	// An existing project for the target path is never merged into.
+	mustMkdir(t, filepath.Join(projectsDir, projectKey("/third")))
+
+	if _, _, err := moveProject(f.key, "/third"); err == nil {
+		t.Fatal("moved onto an existing project")
+	}
+}
+
+func TestMoveProjectRewritesCwdAndKeepsFiles(t *testing.T) {
+	f := newMoveFixture(t)
+
+	newKey, n, err := moveProject(f.key, moveNewPath)
+	if err != nil || n != 2 || newKey != projectKey(moveNewPath) {
 		t.Fatalf("moveProject = %q, %d, %v", newKey, n, err)
 	}
 
-	if _, err := os.Stat(src); !os.IsNotExist(err) {
+	if _, err := os.Stat(f.src); !os.IsNotExist(err) {
 		t.Fatal("old project folder still exists")
 	}
 
 	dst := filepath.Join(projectsDir, newKey)
-	for _, f := range []string{"memory/m.md", "abc/custom-title.json", "abc/tool-results"} {
-		if _, err := os.Stat(filepath.Join(dst, f)); err != nil {
-			t.Fatalf("%s did not move: %v", f, err)
+	for _, name := range []string{"memory/m.md", "abc/custom-title.json", "abc/tool-results"} {
+		if _, err := os.Stat(filepath.Join(dst, name)); err != nil {
+			t.Fatalf("%s did not move: %v", name, err)
 		}
 	}
 
@@ -89,12 +116,12 @@ func TestMoveProject(t *testing.T) {
 	want := strings.NewReplacer(
 		`"cwd":"/old/proj"`, `"cwd":"/new/place"`,
 		`"cwd":"/old/proj/sub dir"`, `"cwd":"/new/place/sub dir"`,
-	).Replace(body)
+	).Replace(f.body)
 	if string(got) != want {
 		t.Fatalf("transcript:\n%s\nwant:\n%s", got, want)
 	}
 
-	if st, _ := os.Stat(filepath.Join(dst, "abc.jsonl")); !st.ModTime().Equal(mt) || st.Mode().Perm() != 0o640 {
+	if st, _ := os.Stat(filepath.Join(dst, "abc.jsonl")); !st.ModTime().Equal(f.mt) || st.Mode().Perm() != 0o640 {
 		t.Fatalf("mtime/mode not kept: %v %v", st.ModTime(), st.Mode())
 	}
 
@@ -102,14 +129,7 @@ func TestMoveProject(t *testing.T) {
 		t.Fatalf("subagent transcript: %s", sub)
 	}
 
-	if p := projectPath(newKey); p != newPath {
+	if p := projectPath(newKey); p != moveNewPath {
 		t.Fatalf("projectPath = %q", p)
-	}
-
-	// An existing project for the target path is never merged into.
-	mustMkdir(t, filepath.Join(projectsDir, projectKey("/third")))
-
-	if _, _, err := moveProject(newKey, "/third"); err == nil {
-		t.Fatal("moved onto an existing project")
 	}
 }

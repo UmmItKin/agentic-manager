@@ -27,7 +27,7 @@ func readAgy(id string, limit int) []message {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	r := bufio.NewReaderSize(f, 1<<20)
 
@@ -110,7 +110,7 @@ func scanAgy() []session {
 	if db == nil || err != nil {
 		return nil
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	rows, err := db.QueryContext(context.Background(), `select conversation_id, coalesce(title,''), coalesce(preview,''),
 		coalesce(last_modified_time,''), coalesce(workspace_uris,'') from conversation_summaries
@@ -119,7 +119,7 @@ func scanAgy() []session {
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []session
 
@@ -164,13 +164,13 @@ func renameAgy(s session, title string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollbackQuietly(tx)
 
 	res, err := tx.ExecContext(context.Background(), `update conversation_summaries set title = ? where conversation_id = ?`, title, s.uuid)
 	if err != nil {
@@ -197,13 +197,13 @@ func deleteAgy(s session) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer rollbackQuietly(tx)
 
 	var parent string
 	if err := tx.QueryRowContext(context.Background(), `select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
@@ -315,7 +315,7 @@ func agyChildren(q agyQuerier, id string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listing subagent conversations: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var ids []string
 
@@ -340,7 +340,7 @@ func agyFamily(id string) []string {
 	if db == nil || err != nil {
 		return []string{id}
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	ids, _ := agyDescendants(db, id)
 

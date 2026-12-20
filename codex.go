@@ -18,7 +18,7 @@ func codexNames() map[string]string {
 	if err != nil {
 		return names
 	}
-	defer f.Close()
+	defer closeQuietly(f)
 
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
@@ -46,13 +46,13 @@ func scanCodex() []session {
 	if db == nil || err != nil {
 		return nil
 	}
-	defer db.Close()
+	defer closeQuietly(db)
 
 	rows, err := db.QueryContext(context.Background(), `select id, coalesce(rollout_path,''), updated_at, coalesce(cwd,''), coalesce(title,'') from threads`)
 	if err != nil {
 		return nil
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	names := codexNames()
 

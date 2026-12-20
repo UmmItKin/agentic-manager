@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +70,14 @@ func openForWrite(tool, path string) (*sql.DB, error) {
 
 	return db, nil
 }
+
+// closeQuietly closes a handle that was only read, or one on an error path.
+// A failed close has no recovery there. Closes after a write are checked.
+func closeQuietly(c io.Closer) { _ = c.Close() }
+
+// rollbackQuietly undoes a transaction that did not commit. After a commit it
+// does nothing, and a failed rollback has no recovery.
+func rollbackQuietly(tx *sql.Tx) { _ = tx.Rollback() }
 
 // between returns the text inside the first start...end pair, or s itself
 // when the pair is missing.
