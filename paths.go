@@ -19,6 +19,7 @@ func homeDir() string {
 	if err != nil {
 		return "."
 	}
+
 	return h
 }
 
@@ -29,10 +30,12 @@ func tail(s string, n int) string {
 	if len(r) <= n {
 		return s
 	}
+
 	t := string(r[len(r)-(n-1):])
 	if i := strings.Index(t, "/"); i >= 0 {
 		t = t[i:]
 	}
+
 	return "…" + t
 }
 
@@ -42,6 +45,7 @@ func prettyPath(p string) string {
 	if home != "" && strings.HasPrefix(p, home) {
 		return "~" + p[len(home):]
 	}
+
 	return p
 }
 
@@ -65,9 +69,11 @@ func expandPath(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		p = filepath.Join(homeDir(), p[1:])
 	}
+
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
 	}
+
 	return filepath.Clean(p)
 }
 
@@ -80,6 +86,7 @@ func projectPath(project string) string {
 			return cwd
 		}
 	}
+
 	return ""
 }
 
@@ -93,26 +100,19 @@ func completePath(p string, files bool) (string, []string) {
 	if p == "~" {
 		return "~/", nil
 	}
+
 	i := strings.LastIndex(p, "/")
 	if i < 0 {
 		return p, nil
 	}
+
 	dir, prefix := p[:i+1], p[i+1:]
-	entries, err := os.ReadDir(expandPath(dir))
-	if err != nil {
+
+	names, ok := matchNames(dir, prefix, files)
+	if !ok {
 		return p, nil
 	}
-	var names []string
-	for _, e := range entries {
-		name := e.Name()
-		isHidden := strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")
-		if !strings.HasPrefix(name, prefix) || isHidden {
-			continue
-		}
-		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && (files || st.IsDir()) {
-			names = append(names, name)
-		}
-	}
+
 	switch len(names) {
 	case 0:
 		return p, nil
@@ -120,16 +120,52 @@ func completePath(p string, files bool) (string, []string) {
 		if st, err := os.Stat(filepath.Join(expandPath(dir), names[0])); err == nil && !st.IsDir() {
 			return dir + names[0], nil
 		}
+
 		return dir + names[0] + "/", nil
 	}
+
+	if common := commonPrefix(names); len(common) > len(prefix) {
+		return dir + common, names
+	}
+
+	return p, names
+}
+
+// matchNames lists the entries of dir that start with prefix, folders only
+// unless files is true. Dot files show only when the prefix starts with a dot.
+// It reports false when dir cannot be read.
+func matchNames(dir, prefix string, files bool) ([]string, bool) {
+	entries, err := os.ReadDir(expandPath(dir))
+	if err != nil {
+		return nil, false
+	}
+
+	var names []string
+
+	for _, e := range entries {
+		name := e.Name()
+
+		isHidden := strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")
+		if !strings.HasPrefix(name, prefix) || isHidden {
+			continue
+		}
+
+		if st, err := os.Stat(filepath.Join(expandPath(dir), name)); err == nil && (files || st.IsDir()) {
+			names = append(names, name)
+		}
+	}
+
+	return names, true
+}
+
+// commonPrefix returns the longest prefix shared by every name.
+func commonPrefix(names []string) string {
 	common := names[0]
 	for _, n := range names[1:] {
 		for !strings.HasPrefix(n, common) {
 			common = common[:len(common)-1]
 		}
 	}
-	if len(common) > len(prefix) {
-		return dir + common, names
-	}
-	return p, names
+
+	return common
 }

@@ -16,17 +16,22 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	if s == nil {
 		return
 	}
+
 	count := 0
+
 	for _, x := range a.full {
 		if x.project == s.project {
 			count++
 		}
 	}
+
 	old := prettyPath(a.moveFrom)
 	if old == "" {
 		old = "(unknown)"
 	}
+
 	np := expandPath(a.input)
+
 	hint, hintStyle := "-> "+projectKey(np), styleModalDim
 	if strings.TrimSpace(a.input) == "" {
 		hint = ""
@@ -37,6 +42,7 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	} else if _, err := os.Stat(np); err != nil {
 		hint, hintStyle = "folder does not exist yet; "+hint, styleModalWarn
 	}
+
 	lines := []dlgLine{
 		{"Move project", styleModalAccent, false},
 		{"", styleModal, false},
@@ -45,14 +51,18 @@ func (a *app) drawMove(scr tcell.Screen, w, h int) {
 	lines = append(lines, wrapRows("from  ", old, w, styleModal)...)
 	lines = append(lines, wrapRows("to    > ", a.input+"_", w, styleModal)...)
 	lines = append(lines, wrapRows("      ", hint, w, hintStyle)...)
+
 	if len(a.cands) > 0 {
 		shown := a.cands
+
 		more := ""
 		if len(shown) > 6 {
 			shown, more = shown[:6], "  ..."
 		}
+
 		lines = append(lines, dlgLine{"      " + strings.Join(shown, "/  ") + "/" + more, styleModalAccent, false})
 	}
+
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
 		dlgLine{"[Tab] Complete    [Enter] Move    [Esc] Cancel", styleModalDim, false},
@@ -80,48 +90,57 @@ func drawDialog(scr tcell.Screen, w, h int, lines []dlgLine, border tcell.Style,
 			inner = n
 		}
 	}
-	if inner > w-8 {
-		inner = w - 8
-	}
-	if inner < 20 {
-		inner = 20
-	}
+
+	inner = max(min(inner, w-8), 20)
 	bw := min(inner+4, w)
+
 	bh := len(lines) + 2
 	if w < 24 || h < bh+2 {
 		return false
 	}
+
 	x0 := (w - bw) / 2
 	y0 := (h - bh) / 2
 	dimBackdrop(scr, w, h)
-	for y := y0; y < y0+bh; y++ {
-		// A wide rune straddling the left edge would hide the border.
-		if _, _, cw := scr.Get(x0-1, y); cw == 2 {
-			scr.SetContent(x0-1, y, ' ', nil, styleBackdrop)
-		}
-		for x := x0; x < x0+bw; x++ {
-			scr.SetContent(x, y, ' ', nil, styleModalBg)
-		}
-	}
-	scr.SetContent(x0, y0, '╭', nil, border)
-	scr.SetContent(x0+bw-1, y0, '╮', nil, border)
-	scr.SetContent(x0, y0+bh-1, '╰', nil, border)
-	scr.SetContent(x0+bw-1, y0+bh-1, '╯', nil, border)
-	for x := x0 + 1; x < x0+bw-1; x++ {
-		scr.SetContent(x, y0, '─', nil, border)
-		scr.SetContent(x, y0+bh-1, '─', nil, border)
-	}
-	for y := y0 + 1; y < y0+bh-1; y++ {
-		scr.SetContent(x0, y, '│', nil, border)
-		scr.SetContent(x0+bw-1, y, '│', nil, border)
-	}
+	drawBox(scr, x0, y0, bw, bh, border)
+
 	for i, ln := range lines {
 		end := put(scr, x0+2, y0+1+i, x0+bw-1, ln.style, ln.text)
 		if ln.isSelected {
 			fill(scr, end, y0+1+i, x0+bw-1, ln.style)
 		}
 	}
+
 	return true
+}
+
+// drawBox clears a bw by bh area at x0, y0 and draws a rounded border around it.
+func drawBox(scr tcell.Screen, x0, y0, bw, bh int, border tcell.Style) {
+	for y := y0; y < y0+bh; y++ {
+		// A wide rune straddling the left edge would hide the border.
+		if _, _, cw := scr.Get(x0-1, y); cw == 2 {
+			scr.SetContent(x0-1, y, ' ', nil, styleBackdrop)
+		}
+
+		for x := x0; x < x0+bw; x++ {
+			scr.SetContent(x, y, ' ', nil, styleModalBg)
+		}
+	}
+
+	scr.SetContent(x0, y0, '╭', nil, border)
+	scr.SetContent(x0+bw-1, y0, '╮', nil, border)
+	scr.SetContent(x0, y0+bh-1, '╰', nil, border)
+	scr.SetContent(x0+bw-1, y0+bh-1, '╯', nil, border)
+
+	for x := x0 + 1; x < x0+bw-1; x++ {
+		scr.SetContent(x, y0, '─', nil, border)
+		scr.SetContent(x, y0+bh-1, '─', nil, border)
+	}
+
+	for y := y0 + 1; y < y0+bh-1; y++ {
+		scr.SetContent(x0, y, '│', nil, border)
+		scr.SetContent(x0+bw-1, y, '│', nil, border)
+	}
 }
 
 // drawConfirm overlays a centered prompt screen over the list.
@@ -130,10 +149,12 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	if s == nil {
 		return
 	}
+
 	cwd := prettyPath(s.cwd)
 	if cwd == "" {
 		cwd = prettyPath(s.path)
 	}
+
 	lines := []dlgLine{
 		{"Delete session?", styleModalTitle, false},
 		{"", styleModal, false},
@@ -145,13 +166,16 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 	if a.kids > 0 {
 		lines = append(lines[:len(lines)-1], dlgLine{fmt.Sprintf("%d subagent conversations go with it.", a.kids), styleModalDim, false}, lines[len(lines)-1])
 	}
+
 	for i, opt := range []string{"Delete", "Cancel"} {
 		mark, st := "  ", styleModal
 		if i == a.confirm {
 			mark, st = "> ", styleModalSel
 		}
+
 		lines = append(lines, dlgLine{mark + opt, st, i == a.confirm})
 	}
+
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
 		dlgLine{"[↑/↓] Select    [Enter] Confirm    [Esc] Cancel", styleModalDim, false},
@@ -168,10 +192,12 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	if s == nil {
 		return
 	}
+
 	where := prettyPath(s.cwd)
 	if where == "" {
 		where = prettyPath(s.path)
 	}
+
 	lines := []dlgLine{
 		{"Rename session", styleModalAccent, false},
 		{"", styleModal, false},
@@ -179,6 +205,7 @@ func (a *app) drawRename(scr tcell.Screen, w, h int) {
 	lines = append(lines, wrapRows("", short(s.uuid)+"  "+where, w, styleModalDim)...)
 	lines = append(lines, dlgLine{"", styleModal, false})
 	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
+
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
 		dlgLine{"[Enter] Save    [Esc] Cancel", styleModalDim, false},
@@ -194,6 +221,7 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	if s == nil {
 		return
 	}
+
 	lines := []dlgLine{
 		{"Back up session", styleModalAccent, false},
 		{"", styleModal, false},
@@ -201,6 +229,7 @@ func (a *app) drawBackup(scr tcell.Screen, w, h int) {
 	lines = append(lines, wrapRows("", short(s.uuid)+"  "+s.harness.String()+"  "+s.title, w, styleModalDim)...)
 	lines = append(lines, dlgLine{"Save as a .tar.gz at this path:", styleModalDim, false})
 	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
+
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
 		dlgLine{"[Enter] Save    [Tab] Complete folder    [Esc] Cancel", styleModalDim, false},
@@ -217,10 +246,12 @@ func (a *app) drawImport(scr tcell.Screen, w, h int) {
 		{"", styleModal, false},
 		{"Path of the backup (.tar.gz) to restore:", styleModalDim, false},
 	}
+
 	lines = append(lines, wrapRows("> ", a.input+"_", w, styleModal)...)
 	if a.importErr != "" {
 		lines = append(lines, wrapRows("", a.importErr, w, styleModalWarn)...)
 	}
+
 	lines = append(lines,
 		dlgLine{"", styleModal, false},
 		dlgLine{"[Enter] Import    [Tab] Complete    [Esc] Cancel", styleModalDim, false},

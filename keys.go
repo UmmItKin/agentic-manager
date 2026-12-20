@@ -14,6 +14,7 @@ const statusCancelled = "cancelled"
 // normalKey handles a key in the session list. It reports true to quit.
 func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	a.status = ""
+
 	switch ev.Key() {
 	case tcell.KeyUp:
 		a.move(-1)
@@ -34,45 +35,50 @@ func (a *app) normalKey(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case tcell.KeyRune:
 		return a.runeKey(scr, ev.Rune())
 	}
+
 	return false
+}
+
+// listActions maps a letter key in the session list to what it does.
+var listActions = map[rune]func(*app){
+	'j': func(a *app) { a.move(1) },
+	'k': func(a *app) { a.move(-1) },
+	'g': func(a *app) { a.cur = 0 },
+	'G': (*app).last,
+	'/': func(a *app) {
+		a.mode = modeFilter
+		a.input = ""
+	},
+	'a': (*app).archiveSelected,
+	'm': (*app).askMove,
+	'i': (*app).askImport,
+	'b': (*app).askBackup,
+	'n': (*app).askRename,
+	'd': (*app).askDelete,
+	'R': func(a *app) {
+		a.reload()
+		a.status = fmt.Sprintf("%d sessions", len(a.full))
+	},
 }
 
 // runeKey handles a letter key in the session list. It reports true to quit.
 func (a *app) runeKey(scr tcell.Screen, r rune) bool {
-	switch r {
-	case 'q':
+	if r == 'q' {
 		return true
-	case 'j':
-		a.move(1)
-	case 'k':
-		a.move(-1)
-	case 'g':
-		a.cur = 0
-	case 'G':
-		a.last()
-	case '/':
-		a.mode = modeFilter
-		a.input = ""
-	case 'a':
-		a.archiveSelected()
-	case 'm':
-		a.askMove()
-	case 'i':
-		a.askImport()
-	case 'b':
-		a.askBackup()
-	case 'n':
-		a.askRename()
-	case 'd':
-		a.askDelete()
-	case 'r':
+	}
+
+	if act, ok := listActions[r]; ok {
+		act(a)
+
+		return false
+	}
+
+	if r == 'r' {
 		if s, ok := a.selected(); ok && a.claudeOnly(s) {
 			a.resume(scr, s)
 		}
-	case 'R':
-		a.reload()
-		a.status = fmt.Sprintf("%d sessions", len(a.full))
 	}
+
 	return false
 }
 
@@ -88,6 +94,7 @@ func (a *app) askPreview(scr tcell.Screen) {
 	if !ok || (s.harness != hAgy && !a.claudeOnly(s)) {
 		return
 	}
+
 	w, _ := scr.Size()
 	a.preview = buildPreview(s, w)
 	a.pvOffset = 0
@@ -100,11 +107,13 @@ func (a *app) askMove() {
 	if !ok || !a.claudeOnly(s) {
 		return
 	}
+
 	old := projectPath(s.project)
 	if projectRunning(s.project, old) {
 		a.status = errProjectRunning.Error()
 		return
 	}
+
 	a.pending = &s
 	a.moveFrom = old
 	a.input = prettyPath(old)
@@ -115,7 +124,8 @@ func (a *app) askMove() {
 // has something to list.
 func (a *app) askImport() {
 	a.importErr = ""
-	os.MkdirAll(expandPath(backupDir), 0o750)
+
+	_ = os.MkdirAll(expandPath(backupDir), 0o750) // a failure shows when the archive is saved
 	a.input = backupDir + "/"
 	a.mode = modeImport
 }
@@ -126,10 +136,12 @@ func (a *app) askBackup() {
 	if !ok {
 		return
 	}
+
 	if _, err := backupRoots(s); err != nil {
 		a.status = err.Error()
 		return
 	}
+
 	a.pending = &s
 	a.input = backupDefault(s)
 	a.mode = modeBackup
@@ -141,15 +153,19 @@ func (a *app) askRename() {
 	if !ok {
 		return
 	}
+
 	if err := canRename(s); err != nil {
 		a.status = err.Error()
 		return
 	}
+
 	a.pending = &s
+
 	a.input = s.title
 	if s.title == noTitle {
 		a.input = ""
 	}
+
 	a.mode = modeRename
 }
 
@@ -160,12 +176,15 @@ func (a *app) askDelete() {
 	if !ok || (s.harness != hAgy && !a.claudeOnly(s)) {
 		return
 	}
+
 	a.pending = &s
 	a.confirm = 0
+
 	a.kids = 0
 	if s.harness == hAgy {
 		a.kids = agySubagents(s.uuid)
 	}
+
 	a.mode = modeConfirm
 }
 
@@ -199,48 +218,52 @@ func (a *app) confirmKey(ev *tcell.EventKey) {
 		a.mode = modeNormal
 		return
 	}
-	cancel := func() {
-		a.pending = nil
-		a.mode = modeNormal
-		a.status = statusCancelled
-	}
+
 	switch ev.Key() {
 	case tcell.KeyEsc:
-		cancel()
+		a.cancelConfirm()
 	case tcell.KeyEnter:
-		a.pending = nil
-		a.mode = modeNormal
 		if a.confirm == 0 {
-			a.deleteSession(*s)
+			a.confirmDelete(*s)
 		} else {
-			a.status = statusCancelled
+			a.cancelConfirm()
 		}
 	case tcell.KeyUp:
-		if a.confirm > 0 {
-			a.confirm--
-		}
+		a.pick(-1)
 	case tcell.KeyDown:
-		if a.confirm < 1 {
-			a.confirm++
-		}
+		a.pick(1)
 	case tcell.KeyRune:
 		switch ev.Rune() {
 		case 'k':
-			if a.confirm > 0 {
-				a.confirm--
-			}
+			a.pick(-1)
 		case 'j':
-			if a.confirm < 1 {
-				a.confirm++
-			}
+			a.pick(1)
 		case 'y', 'Y':
-			a.pending = nil
-			a.mode = modeNormal
-			a.deleteSession(*s)
+			a.confirmDelete(*s)
 		case 'n', 'N', 'q':
-			cancel()
+			a.cancelConfirm()
 		}
 	}
+}
+
+// pick moves the choice in the confirm dialog by delta, staying on the two
+// buttons.
+func (a *app) pick(delta int) {
+	a.confirm = max(0, min(1, a.confirm+delta))
+}
+
+// cancelConfirm closes the confirm dialog without deleting.
+func (a *app) cancelConfirm() {
+	a.pending = nil
+	a.mode = modeNormal
+	a.status = statusCancelled
+}
+
+// confirmDelete closes the confirm dialog and deletes s.
+func (a *app) confirmDelete(s session) {
+	a.pending = nil
+	a.mode = modeNormal
+	a.deleteSession(s)
 }
 
 // editInput applies one key to the one-line text field in a.input and
@@ -261,6 +284,7 @@ func (a *app) editInput(ev *tcell.EventKey) (accept, cancel bool) {
 	case tcell.KeyRune:
 		a.input += string(ev.Rune())
 	}
+
 	return false, false
 }
 
@@ -271,6 +295,7 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 		a.mode = modeNormal
 		return
 	}
+
 	accept, cancel := a.editInput(ev)
 	switch {
 	case cancel:
@@ -280,15 +305,18 @@ func (a *app) renameKey(ev *tcell.EventKey) {
 	case accept:
 		a.pending = nil
 		a.mode = modeNormal
+
 		title := strings.Join(strings.Fields(a.input), " ")
 		if title == "" {
 			a.status = statusCancelled
 			return
 		}
+
 		if err := renameSession(*s, title); err != nil {
 			a.status = "rename failed: " + err.Error()
 			return
 		}
+
 		a.setTitle(*s, title)
 		a.status = "renamed " + short(s.uuid)
 	}
@@ -301,10 +329,12 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 		a.mode = modeNormal
 		return
 	}
+
 	if ev.Key() == tcell.KeyTab {
 		a.input, _ = completeDir(a.input)
 		return
 	}
+
 	accept, cancel := a.editInput(ev)
 	switch {
 	case cancel:
@@ -313,16 +343,19 @@ func (a *app) backupKey(ev *tcell.EventKey) {
 		a.status = statusCancelled
 	case accept:
 		a.pending = nil
+
 		a.mode = modeNormal
 		if strings.TrimSpace(a.input) == "" {
 			a.status = statusCancelled
 			return
 		}
+
 		dest, n, err := backupSession(*s, a.input)
 		if err != nil {
 			a.status = "backup failed: " + err.Error()
 			return
 		}
+
 		a.status = fmt.Sprintf("backed up %d files to %s", n, prettyPath(dest))
 	}
 }
@@ -335,6 +368,7 @@ func (a *app) importKey(ev *tcell.EventKey) {
 		a.input, _ = completePath(a.input, true)
 		return
 	}
+
 	accept, cancel := a.editInput(ev)
 	switch {
 	case cancel:
@@ -345,8 +379,10 @@ func (a *app) importKey(ev *tcell.EventKey) {
 		if in == "" {
 			a.mode = modeNormal
 			a.status = statusCancelled
+
 			return
 		}
+
 		if st, err := os.Stat(expandPath(in)); err != nil {
 			a.importErr = "no such file: " + prettyPath(expandPath(in))
 			return
@@ -354,13 +390,17 @@ func (a *app) importKey(ev *tcell.EventKey) {
 			a.importErr = "that is a folder; press Tab to pick the .tar.gz inside"
 			return
 		}
+
 		a.mode = modeNormal
 		n, agy, err := importArchive(in, "~")
+
 		a.reload()
+
 		if err != nil {
 			a.status = "import failed: " + err.Error()
 			return
 		}
+
 		a.status = fmt.Sprintf("imported %d file(s) under ~", n)
 		if agy {
 			a.status += " (agy lists conversations from its database, so those will not show up)"
@@ -375,11 +415,14 @@ func (a *app) moveKey(ev *tcell.EventKey) {
 		a.mode = modeNormal
 		return
 	}
+
 	if ev.Key() == tcell.KeyTab {
 		a.input, a.cands = completeDir(a.input)
 		return
 	}
+
 	a.cands = nil
+
 	accept, cancel := a.editInput(ev)
 	switch {
 	case cancel:
@@ -388,17 +431,21 @@ func (a *app) moveKey(ev *tcell.EventKey) {
 		a.status = statusCancelled
 	case accept:
 		a.pending = nil
+
 		a.mode = modeNormal
 		if strings.TrimSpace(a.input) == "" {
 			a.status = statusCancelled
 			return
 		}
+
 		newKey, n, err := moveProject(s.project, a.input)
 		a.reload()
+
 		if err != nil {
 			a.status = "move failed: " + err.Error()
 			return
 		}
+
 		a.status = fmt.Sprintf("moved to %s (%d transcripts updated)", newKey, n)
 	}
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -9,11 +8,13 @@ import (
 func TestReadConversation(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "s.jsonl")
-	os.WriteFile(p, []byte(
+	mustWrite(t, p, []byte(
 		`{"type":"user","message":{"content":"hi"}}`+"\n"+
 			`{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}`+"\n"+
 			`{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}`+"\n"+
-			`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"x"}]}}`+"\n"), 0o644)
+			`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"x"}]}}`+"\n",
+	))
+
 	msgs := readConversation(p, 10)
 	if len(msgs) != 2 || msgs[0].role != "you" || msgs[0].text != "hi" ||
 		msgs[1].role != "claude" || msgs[1].text != "hello" {

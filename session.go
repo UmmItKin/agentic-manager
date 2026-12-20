@@ -59,20 +59,68 @@ func userText(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
+
 	var blocks []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	}
 	if json.Unmarshal(raw, &blocks) == nil {
 		var parts []string
+
 		for _, b := range blocks {
 			if b.Type == "text" {
 				parts = append(parts, b.Text)
 			}
 		}
+
 		return strings.Join(parts, " ")
 	}
+
 	return ""
+}
+
+// isNoise reports text that is not a real prompt: a tag the tool injected, or
+// the notice left when the user interrupts a turn.
+func isNoise(t string) bool {
+	return strings.HasPrefix(t, "<") || strings.HasPrefix(t, "[Request interrupted")
+}
+
+// metaScan gathers the title candidates and the working directory from the
+// records of one transcript.
+type metaScan struct {
+	custom, ai, first, cwd string
+}
+
+// add reads one transcript line into the scan.
+func (m *metaScan) add(line []byte) {
+	var o jsonLine
+	if json.Unmarshal(line, &o) != nil {
+		return
+	}
+
+	if m.cwd == "" {
+		m.cwd = o.Cwd
+	}
+
+	switch {
+	case o.Type == "custom-title":
+		m.custom = o.CustomTitle
+	case o.Type == "ai-title":
+		m.ai = o.AITitle
+	case m.first != "":
+	case o.Type == "summary":
+		m.first = o.Summary
+	case o.Type == "user" && !o.IsMeta:
+		if t := strings.Join(strings.Fields(userText(o.Message.Content)), " "); !isNoise(t) {
+			m.first = t
+		}
+	}
+}
+
+// done reports that the scan no longer needs the lines at index i, other than
+// title records.
+func (m *metaScan) done(i int) bool {
+	return i >= 300 || (m.first != "" && m.cwd != "")
 }
 
 // readMeta returns the display title and the session's first working directory.
@@ -85,51 +133,38 @@ func readMeta(path string) (title, cwd string) {
 		return noTitle, ""
 	}
 	defer f.Close()
-	var custom, ai, first string
+
+	var m metaScan
+
 	r := bufio.NewReaderSize(f, 1<<20)
 	for i := 0; ; i++ {
 		line, err := r.ReadBytes('\n')
 		isTitle := bytes.HasPrefix(line, []byte(`{"type":"custom-title"`)) ||
 			bytes.HasPrefix(line, []byte(`{"type":"ai-title"`))
-		stillLooking := i < 300 && (first == "" || cwd == "")
-		if isTitle || stillLooking {
-			var o jsonLine
-			if json.Unmarshal(line, &o) == nil {
-				if cwd == "" {
-					cwd = o.Cwd
-				}
-				switch {
-				case o.Type == "custom-title":
-					custom = o.CustomTitle
-				case o.Type == "ai-title":
-					ai = o.AITitle
-				case first != "":
-				case o.Type == "summary":
-					first = o.Summary
-				case o.Type == "user" && !o.IsMeta:
-					t := strings.Join(strings.Fields(userText(o.Message.Content)), " ")
-					if !strings.HasPrefix(t, "<") && !strings.HasPrefix(t, "[Request interrupted") {
-						first = t
-					}
-				}
-			}
+
+		if isTitle || !m.done(i) {
+			m.add(line)
 		}
+
 		if err != nil {
 			break
 		}
 	}
-	if custom == "" {
+
+	if m.custom == "" {
 		var side titleFile
 		if b, err := os.ReadFile(titlePath(path)); err == nil && json.Unmarshal(b, &side) == nil {
-			custom = side.CustomTitle
+			m.custom = side.CustomTitle
 		}
 	}
-	for _, t := range []string{custom, ai, first} {
+
+	for _, t := range []string{m.custom, m.ai, m.first} {
 		if t != "" {
-			return t, cwd
+			return t, m.cwd
 		}
 	}
-	return noTitle, cwd
+
+	return noTitle, m.cwd
 }
 
 // scan lists sessions from every supported tool, newest first. The project
@@ -138,6 +173,7 @@ func readMeta(path string) (title, cwd string) {
 func scan(projectFilter string) []session {
 	out := scanClaude(projectFilter)
 	f := strings.ToLower(projectFilter)
+
 	for _, src := range []func() []session{scanCodex, scanOpenCode, scanAgy} {
 		for _, s := range src() {
 			if f == "" || strings.Contains(strings.ToLower(s.cwd), f) {
@@ -145,7 +181,9 @@ func scan(projectFilter string) []session {
 			}
 		}
 	}
+
 	slices.SortFunc(out, func(a, b session) int { return b.mtime.Compare(a.mtime) }) // newest first
+
 	return out
 }
 
@@ -161,29 +199,38 @@ func scanClaude(projectFilter string) []session {
 	if err != nil {
 		return nil
 	}
+
 	filter := strings.ToLower(projectFilter)
+
 	var out []session
+
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
+
 		name := e.Name()
 		if filter != "" && !strings.Contains(strings.ToLower(name), filter) {
 			continue
 		}
+
 		files, err := os.ReadDir(filepath.Join(projectsDir, name))
 		if err != nil {
 			continue
 		}
+
 		for _, f := range files {
 			if f.IsDir() || !strings.HasSuffix(f.Name(), ".jsonl") {
 				continue
 			}
+
 			path := filepath.Join(projectsDir, name, f.Name())
+
 			info, err := f.Info()
 			if err != nil {
 				continue
 			}
+
 			title, cwd := readMeta(path)
 			out = append(out, session{
 				project: name,
@@ -196,7 +243,9 @@ func scanClaude(projectFilter string) []session {
 			})
 		}
 	}
+
 	slices.SortFunc(out, func(a, b session) int { return b.mtime.Compare(a.mtime) }) // newest first
+
 	return out
 }
 
@@ -205,6 +254,7 @@ func humanSize(n int64) string {
 	if n >= 1<<20 {
 		return fmt.Sprintf("%.1fM", float64(n)/float64(1<<20))
 	}
+
 	return fmt.Sprintf("%.0fK", float64(n)/1024)
 }
 
@@ -215,9 +265,11 @@ func sidecarDir(s session) string {
 	if filepath.Base(dir) != s.uuid {
 		return ""
 	}
+
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return ""
 	}
+
 	return dir
 }
 
@@ -227,20 +279,24 @@ func archiveSession(s session) (string, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
+
 	dest, suffix := filepath.Join(dir, filepath.Base(s.path)), ""
 	if _, err := os.Stat(dest); err == nil {
 		suffix = fmt.Sprintf(".%d", time.Now().Unix())
 		dest += suffix
 	}
+
 	side := sidecarDir(s)
 	if err := os.Rename(s.path, dest); err != nil {
 		return "", err
 	}
+
 	if side != "" {
 		if err := os.Rename(side, filepath.Join(dir, s.uuid+suffix)); err != nil {
 			return dest, fmt.Errorf("transcript archived, its folder was not: %w", err)
 		}
 	}
+
 	return dest, nil
 }
 
@@ -249,5 +305,6 @@ func short(uuid string) string {
 	if len(uuid) > 8 {
 		return uuid[:8]
 	}
+
 	return uuid
 }

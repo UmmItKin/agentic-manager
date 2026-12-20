@@ -25,20 +25,25 @@ type liveSession struct {
 // liveSessions lists the Claude Code processes registered under ~/.claude/sessions.
 func liveSessions() []liveSession {
 	files, _ := filepath.Glob(filepath.Join(sessionsDir, "*.json"))
+
 	var out []liveSession
+
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
+
 		var li liveSession
 		if json.Unmarshal(b, &li) != nil || li.SessionID == "" || li.PID <= 0 {
 			continue
 		}
+
 		if err := syscall.Kill(li.PID, 0); err == nil || err == syscall.EPERM {
 			out = append(out, li)
 		}
 	}
+
 	return out
 }
 
@@ -51,6 +56,7 @@ func isRunning(uuid string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -72,9 +78,11 @@ func renameSession(s session, title string) error {
 	if title == "" {
 		return errors.New("empty title")
 	}
+
 	if err := canRename(s); err != nil {
 		return err
 	}
+
 	switch s.harness {
 	case hCodex:
 		return renameCodex(s, title)
@@ -82,8 +90,9 @@ func renameSession(s session, title string) error {
 		return renameOpenCode(s, title)
 	case hAgy:
 		return renameAgy(s, title)
+	default:
+		return renameClaude(s, title)
 	}
-	return renameClaude(s, title)
 }
 
 // renameClaude appends the title records to the transcript, keeping its
@@ -94,33 +103,42 @@ func renameClaude(s session, title string) error {
 	if err != nil {
 		return err
 	}
+
 	f, err := os.OpenFile(s.path, os.O_RDWR|os.O_APPEND, 0)
 	if err != nil {
 		return err
 	}
+
 	var buf bytes.Buffer
+
 	if info.Size() > 0 {
 		last := make([]byte, 1)
 		if _, err := f.ReadAt(last, info.Size()-1); err != nil {
-			f.Close()
+			_ = f.Close()
 			return err
 		}
+
 		if last[0] != '\n' {
 			buf.WriteByte('\n')
 		}
 	}
+
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	enc.Encode(titleRecord{Type: "custom-title", CustomTitle: title, SessionID: s.uuid})
-	enc.Encode(titleRecord{Type: "agent-name", AgentName: title, SessionID: s.uuid})
+	_ = enc.Encode(titleRecord{Type: "custom-title", CustomTitle: title, SessionID: s.uuid})
+	_ = enc.Encode(titleRecord{Type: "agent-name", AgentName: title, SessionID: s.uuid})
+
 	_, werr := f.Write(buf.Bytes())
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
+
 	if werr != nil {
 		return werr
 	}
-	os.Chtimes(s.path, info.ModTime(), info.ModTime())
+
+	_ = os.Chtimes(s.path, info.ModTime(), info.ModTime()) // keeps the list order, so a failure is harmless
+
 	return writeTitleFile(s, title)
 }
 
@@ -130,13 +148,16 @@ func writeTitleFile(s session, title string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
 	}
+
 	b, err := json.Marshal(titleFile{CustomTitle: title, By: "user", At: time.Now().UTC().Format("2006-01-02T15:04:05.000Z")})
 	if err != nil {
 		return err
 	}
+
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
+
 	return os.Rename(tmp, p)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -21,44 +22,59 @@ func readAgy(id string, limit int) []message {
 	if !isPlainName(id) {
 		return nil
 	}
+
 	f, err := os.Open(filepath.Join(agyHome, "brain", id, ".system_generated", "logs", "transcript.jsonl"))
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
+
 	r := bufio.NewReaderSize(f, 1<<20)
+
 	var msgs []message
+
 	for {
 		line, err := r.ReadString('\n')
-		var o struct {
-			Type    string `json:"type"`
-			Content string `json:"content"`
+		if m, ok := parseAgyStep(line); ok {
+			msgs = append(msgs, m)
 		}
-		if json.Unmarshal([]byte(line), &o) == nil {
-			role, text := "", o.Content
-			switch o.Type {
-			case "USER_INPUT":
-				role, text = "you", between(text, "<USER_REQUEST>", "</USER_REQUEST>")
-			case "PLANNER_RESPONSE":
-				role = "agy"
-			case "SYSTEM_MESSAGE":
-				role, text = "task", between(text, "<SYSTEM_MESSAGE>", "</SYSTEM_MESSAGE>")
-				if i := strings.Index(text, " content="); i >= 0 {
-					text = text[i+len(" content="):]
-				}
-			}
-			if text = strings.Join(strings.Fields(text), " "); role != "" && text != "" {
-				msgs = append(msgs, message{role, text})
-			}
-		}
+
 		if err != nil {
 			break
 		}
 	}
-	if limit > 0 && len(msgs) > limit {
-		msgs = msgs[len(msgs)-limit:]
+
+	return lastMessages(msgs, limit)
+}
+
+// parseAgyStep reads one transcript step as a spoken message. Tool calls and
+// tool results are not messages.
+func parseAgyStep(line string) (message, bool) {
+	var o struct {
+		Type    string `json:"type"`
+		Content string `json:"content"`
 	}
-	return msgs
+	if json.Unmarshal([]byte(line), &o) != nil {
+		return message{}, false
+	}
+
+	role, text := "", o.Content
+
+	switch o.Type {
+	case "USER_INPUT":
+		role, text = "you", between(text, "<USER_REQUEST>", "</USER_REQUEST>")
+	case "PLANNER_RESPONSE":
+		role = "agy"
+	case "SYSTEM_MESSAGE":
+		role, text = "task", between(text, "<SYSTEM_MESSAGE>", "</SYSTEM_MESSAGE>")
+		if i := strings.Index(text, " content="); i >= 0 {
+			text = text[i+len(" content="):]
+		}
+	}
+
+	text = strings.Join(strings.Fields(text), " ")
+
+	return message{role, text}, role != "" && text != ""
 }
 
 // agyTime parses the "2026-12-13 15:34:47.412695491+00:00" stamps agy writes.
@@ -67,6 +83,7 @@ func agyTime(s string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
+
 	return t
 }
 
@@ -76,10 +93,12 @@ func agyDir(uris string) string {
 	if json.Unmarshal([]byte(uris), &list) != nil || len(list) == 0 {
 		return ""
 	}
+
 	u, err := url.Parse(list[0])
 	if err != nil {
 		return ""
 	}
+
 	return u.Path
 }
 
@@ -92,7 +111,8 @@ func scanAgy() []session {
 		return nil
 	}
 	defer db.Close()
-	rows, err := db.Query(`select conversation_id, coalesce(title,''), coalesce(preview,''),
+
+	rows, err := db.QueryContext(context.Background(), `select conversation_id, coalesce(title,''), coalesce(preview,''),
 		coalesce(last_modified_time,''), coalesce(workspace_uris,'') from conversation_summaries
 		where parent_conversation_id = ''
 		or parent_conversation_id not in (select conversation_id from conversation_summaries)`)
@@ -100,31 +120,40 @@ func scanAgy() []session {
 		return nil
 	}
 	defer rows.Close()
+
 	var out []session
+
 	for rows.Next() {
 		var id, title, preview, modified, uris string
 		if rows.Scan(&id, &title, &preview, &modified, &uris) != nil {
 			continue
 		}
+
 		if title == "" {
 			title = preview
 		}
+
 		if title == "" {
 			title = noTitle
 		}
+
 		path := filepath.Join(agyHome, "conversations", id+".db")
+
 		var size int64
 		if info, err := os.Stat(path); err == nil {
 			size = info.Size()
 		}
+
 		out = append(out, session{
 			harness: hAgy, path: path, uuid: id, cwd: agyDir(uris),
 			mtime: agyTime(modified), size: size, title: title,
 		})
 	}
+
 	if rows.Err() != nil {
 		return nil // a half-read list would look complete
 	}
+
 	return out
 }
 
@@ -136,21 +165,26 @@ func renameAgy(s session, title string) error {
 		return err
 	}
 	defer db.Close()
-	tx, err := db.Begin()
+
+	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`update conversation_summaries set title = ? where conversation_id = ?`, title, s.uuid)
+
+	res, err := tx.ExecContext(context.Background(), `update conversation_summaries set title = ? where conversation_id = ?`, title, s.uuid)
 	if err != nil {
 		return fmt.Errorf("renaming in the summary table: %w", err)
 	}
+
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errNotFound
 	}
-	if _, err := tx.Exec(`update conversations_fts set title = ? where conversation_id = ?`, title, s.uuid); err != nil {
+
+	if _, err := tx.ExecContext(context.Background(), `update conversations_fts set title = ? where conversation_id = ?`, title, s.uuid); err != nil {
 		return fmt.Errorf("renaming in the search index: %w", err)
 	}
+
 	return tx.Commit()
 }
 
@@ -164,28 +198,35 @@ func deleteAgy(s session) (int, error) {
 		return 0, err
 	}
 	defer db.Close()
-	tx, err := db.Begin()
+
+	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
+
 	var parent string
-	if err := tx.QueryRow(`select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
+	if err := tx.QueryRowContext(context.Background(), `select parent_conversation_id from conversation_summaries where conversation_id = ?`, s.uuid).Scan(&parent); err != nil {
 		return 0, errNotFound
 	}
+
 	ids, err := agyDescendants(tx, s.uuid)
 	if err != nil {
 		return 0, err
 	}
+
 	if err := dropAgyRows(tx, ids); err != nil {
 		return 0, err
 	}
+
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+
 	if err := removeAgyFiles(ids, parent, s.uuid); err != nil {
 		return len(ids), fmt.Errorf("deleted from the list, but some files remain: %w", err)
 	}
+
 	return len(ids), nil
 }
 
@@ -196,16 +237,18 @@ func dropAgyRows(tx *sql.Tx, ids []string) error {
 		if !isPlainName(id) {
 			return fmt.Errorf("refusing odd conversation id %q", id)
 		}
+
 		for _, q := range []string{
 			`delete from conversation_summaries where conversation_id = ?`,
 			`delete from conversations_fts where conversation_id = ?`,
 			`delete from conversation_parents where conversation_id = ?`,
 		} {
-			if _, err := tx.Exec(q, id); err != nil {
+			if _, err := tx.ExecContext(context.Background(), q, id); err != nil {
 				return fmt.Errorf("deleting conversation %s: %w", short(id), err)
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -214,11 +257,13 @@ func dropAgyRows(tx *sql.Tx, ids []string) error {
 // returns the first one.
 func removeAgyFiles(ids []string, parent, deleted string) error {
 	var first error
+
 	remove := func(err error) {
 		if err != nil && !os.IsNotExist(err) && first == nil {
 			first = err
 		}
 	}
+
 	for _, id := range ids {
 		for _, p := range []string{
 			filepath.Join(agyHome, "conversations", id+".db"),
@@ -228,11 +273,14 @@ func removeAgyFiles(ids []string, parent, deleted string) error {
 		} {
 			remove(os.Remove(p))
 		}
+
 		remove(os.RemoveAll(filepath.Join(agyHome, "brain", id)))
 	}
+
 	if isPlainName(parent) {
 		remove(os.Remove(filepath.Join(agyHome, "brain", parent, ".system_generated", "subagents", deleted+".json")))
 	}
+
 	return first
 }
 
@@ -242,7 +290,7 @@ func agySubagents(id string) int { return len(agyFamily(id)) - 1 }
 
 // agyQuerier is the read side of *sql.DB and *sql.Tx.
 type agyQuerier interface {
-	Query(query string, args ...any) (*sql.Rows, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // agyDescendants returns id followed by every subagent conversation under it,
@@ -250,22 +298,38 @@ type agyQuerier interface {
 func agyDescendants(q agyQuerier, id string) ([]string, error) {
 	ids := []string{id}
 	for i := 0; i < len(ids); i++ {
-		rows, err := q.Query(`select conversation_id from conversation_summaries where parent_conversation_id = ?`, ids[i])
+		children, err := agyChildren(q, ids[i])
 		if err != nil {
-			return ids, fmt.Errorf("listing subagent conversations: %w", err)
+			return ids, err
 		}
-		for rows.Next() {
-			var child string
-			if rows.Scan(&child) == nil {
-				ids = append(ids, child)
-			}
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return ids, fmt.Errorf("listing subagent conversations: %w", err)
+
+		ids = append(ids, children...)
+	}
+
+	return ids, nil
+}
+
+// agyChildren lists the conversations whose parent is id.
+func agyChildren(q agyQuerier, id string) ([]string, error) {
+	rows, err := q.QueryContext(context.Background(), `select conversation_id from conversation_summaries where parent_conversation_id = ?`, id)
+	if err != nil {
+		return nil, fmt.Errorf("listing subagent conversations: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+
+	for rows.Next() {
+		var child string
+		if rows.Scan(&child) == nil {
+			ids = append(ids, child)
 		}
 	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing subagent conversations: %w", err)
+	}
+
 	return ids, nil
 }
 
@@ -277,6 +341,8 @@ func agyFamily(id string) []string {
 		return []string{id}
 	}
 	defer db.Close()
+
 	ids, _ := agyDescendants(db, id)
+
 	return ids
 }

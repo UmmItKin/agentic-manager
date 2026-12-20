@@ -20,6 +20,7 @@ func main() {
 
 	a := &app{project: projectFilter}
 	a.reload()
+
 	if len(a.full) == 0 {
 		fmt.Fprintf(os.Stderr, "no sessions under %s\n", projectsDir)
 		os.Exit(1)
@@ -30,11 +31,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+
 	if err := scr.Init(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	defer scr.Fini()
+
 	scr.SetStyle(tcell.StyleDefault.Background(colBg).Foreground(colFg))
 	a.run(scr)
 }

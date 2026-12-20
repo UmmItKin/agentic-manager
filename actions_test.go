@@ -10,25 +10,29 @@ func TestDeleteSessionRemovesFolder(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "s.jsonl")
 	side := filepath.Join(dir, "s")
-	os.MkdirAll(filepath.Join(side, "tool-results"), 0o755)
-	os.WriteFile(src, []byte("{}\n"), 0o644)
+	mustMkdir(t, filepath.Join(side, "tool-results"))
+	mustWrite(t, src, []byte("{}\n"))
+
 	other := filepath.Join(dir, "other")
-	os.MkdirAll(other, 0o755)
+	mustMkdir(t, other)
 
 	s := session{path: src, uuid: "s"}
 	a := &app{full: []session{s}}
 	a.applyFilter()
 	a.deleteSession(s)
+
 	for _, p := range []string{src, side} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("%s still exists", p)
 		}
 	}
+
 	if _, err := os.Stat(other); err != nil {
 		t.Fatal("delete removed an unrelated folder")
 	}
 	// A uuid that does not match the file name never touches a folder.
-	os.WriteFile(src, []byte("{}\n"), 0o644)
+	mustWrite(t, src, []byte("{}\n"))
+
 	if sidecarDir(session{path: src, uuid: "other"}) != "" {
 		t.Fatal("sidecarDir accepted a mismatched uuid")
 	}
@@ -37,20 +41,23 @@ func TestDeleteSessionRemovesFolder(t *testing.T) {
 func TestResumeDir(t *testing.T) {
 	dir := t.TempDir()
 	old := projectsDir
+
 	projectsDir = dir
 	defer func() { projectsDir = old }()
 
-	key := projectKey("/work/proj")
-	if got := resumeDir(session{project: key, cwd: "/work/proj"}); got != "/work/proj" {
+	key := projectKey(workProj)
+	if got := resumeDir(session{project: key, cwd: workProj}); got != workProj {
 		t.Fatalf("matching cwd: %q", got)
 	}
 	// A transcript that started in a subfolder falls back to the project's own path.
-	os.MkdirAll(filepath.Join(dir, key), 0o755)
-	os.WriteFile(filepath.Join(dir, key, "a.jsonl"),
-		[]byte(`{"type":"user","cwd":"/work/proj","message":{"content":"x"}}`+"\n"), 0o600)
-	if got := resumeDir(session{project: key, cwd: "/work/proj/sub"}); got != "/work/proj" {
+	mustMkdir(t, filepath.Join(dir, key))
+	mustWrite(t, filepath.Join(dir, key, "a.jsonl"),
+		[]byte(`{"type":"user","cwd":"/work/proj","message":{"content":"x"}}`+"\n"))
+
+	if got := resumeDir(session{project: key, cwd: "/work/proj/sub"}); got != workProj {
 		t.Fatalf("fallback: %q", got)
 	}
+
 	if got := resumeDir(session{project: "-none"}); got != "" {
 		t.Fatalf("unknown project: %q", got)
 	}

@@ -56,11 +56,13 @@ func (a *app) reload() {
 // applyFilter rebuilds the visible list from the text filter and the tool filter.
 func (a *app) applyFilter() {
 	f := strings.ToLower(a.filter)
+
 	a.view = make([]session, 0, len(a.full))
 	for _, s := range a.full {
 		if a.tool != 0 && int(s.harness) != a.tool-1 {
 			continue
 		}
+
 		if f == "" || strings.Contains(strings.ToLower(s.title+" "+s.project+" "+s.uuid+" "+s.harness.String()), f) {
 			a.view = append(a.view, s)
 		}
@@ -75,6 +77,7 @@ func (a *app) nextTool() {
 		if a.tool == 0 {
 			return
 		}
+
 		for _, s := range a.full {
 			if int(s.harness) == a.tool-1 {
 				return
@@ -89,9 +92,11 @@ func (a *app) clamp() {
 		a.cur = 0
 		return
 	}
+
 	if a.cur < 0 {
 		a.cur = 0
 	}
+
 	if a.cur >= len(a.view) {
 		a.cur = len(a.view) - 1
 	}
@@ -102,6 +107,7 @@ func (a *app) selected() (session, bool) {
 	if a.cur < 0 || a.cur >= len(a.view) {
 		return session{}, false
 	}
+
 	return a.view[a.cur], true
 }
 
@@ -119,6 +125,7 @@ func (a *app) remove(s session) {
 			break
 		}
 	}
+
 	a.applyFilter()
 	a.clamp()
 }
@@ -126,8 +133,10 @@ func (a *app) remove(s session) {
 // run draws the screen and handles events until a key asks to quit.
 func (a *app) run(scr tcell.Screen) {
 	scr.HideCursor()
+
 	for {
 		a.draw(scr)
+
 		switch ev := scr.PollEvent().(type) {
 		case *tcell.EventResize:
 			scr.Sync()
@@ -144,6 +153,7 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	if ev.Key() == tcell.KeyCtrlC {
 		return true
 	}
+
 	switch a.mode {
 	case modeFilter:
 		a.filterKey(ev)
@@ -166,6 +176,7 @@ func (a *app) key(scr tcell.Screen, ev *tcell.EventKey) bool {
 	case modeImport:
 		a.importKey(ev)
 		return false
+	default:
+		return a.normalKey(scr, ev)
 	}
-	return a.normalKey(scr, ev)
 }

@@ -46,10 +46,12 @@ func openDB(path string, write bool) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, nil //nolint:nilerr // a missing file means the tool is not installed
 	}
+
 	mode := "mode=ro"
 	if write {
 		mode = "mode=rw&_txlock=immediate"
 	}
+
 	return sql.Open("sqlite", "file:"+path+"?"+mode+"&_pragma=busy_timeout(5000)")
 }
 
@@ -60,9 +62,11 @@ func openForWrite(tool, path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s database: %w", tool, err)
 	}
+
 	if db == nil {
 		return nil, fmt.Errorf("%s database not found: %s", tool, prettyPath(path))
 	}
+
 	return db, nil
 }
 
@@ -75,6 +79,7 @@ func between(s, start, end string) string {
 			s = s[:j]
 		}
 	}
+
 	return s
 }
 
@@ -82,19 +87,24 @@ func between(s, start, end string) string {
 // It never rewrites the file, so a tool that is writing it keeps its lines.
 func appendLine(path string, rec any) error {
 	var buf bytes.Buffer
+
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
+
 	if err := enc.Encode(rec); err != nil {
 		return err
 	}
+
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
+
 	if _, err := f.Write(buf.Bytes()); err != nil {
-		f.Close()
+		_ = f.Close()
 		return err
 	}
+
 	return f.Close()
 }
 
@@ -106,6 +116,7 @@ func procRunning(name string) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -123,6 +134,9 @@ func canRename(s session) error {
 		if procRunning("agy") {
 			return errAgyRunning
 		}
+	default:
+		// Codex and OpenCode are not checked, see above
 	}
+
 	return nil
 }

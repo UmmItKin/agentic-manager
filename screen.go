@@ -13,6 +13,7 @@ func clip(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
+
 	return runewidth.Truncate(s, w, "")
 }
 
@@ -26,6 +27,7 @@ func put(scr tcell.Screen, x, y, maxX int, style tcell.Style, text string) int {
 		scr.SetContent(x, y, r, nil, style)
 		x += w
 	}
+
 	return x
 }
 
@@ -42,16 +44,20 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 		if selected {
 			return st.Background(colSelBg)
 		}
+
 		return st
 	}
+
 	proj := prettyPath(s.cwd)
 	if proj == "" {
 		proj = s.project
 	}
+
 	mark, markStyle := "  ", styleDim
 	if selected {
 		mark, markStyle = "❯ ", harnessStyle(s.harness)
 	}
+
 	x := 0
 	x = put(scr, x, y, w, bg(markStyle), mark)
 	x = put(scr, x, y, w, bg(harnessStyle(s.harness)), fmt.Sprintf("%-8s", s.harness.String()))
@@ -64,10 +70,12 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
 	x = put(scr, x, y, w, bg(stylePath), fmt.Sprintf("%-24s", tail(proj, 24)))
 	x = put(scr, x, y, w, bg(styleNormal), "  ")
+
 	titleStyle := styleNormal
 	if s.title == noTitle {
 		titleStyle = styleDim
 	}
+
 	x = put(scr, x, y, w, bg(titleStyle), s.title)
 	if selected {
 		fill(scr, x, y, w, styleNormal.Background(colSelBg))
@@ -77,15 +85,18 @@ func (a *app) drawRow(scr tcell.Screen, y, w int, s session, selected bool) {
 // draw paints one frame: the list or the preview, then the footer and any dialog.
 func (a *app) draw(scr tcell.Screen) {
 	scr.Clear()
+
 	w, h := scr.Size()
 	if w < 20 || h < 4 {
 		scr.Show()
 		return
 	}
+
 	if a.mode == modePreview {
 		a.drawPreview(scr, w, h)
 		return
 	}
+
 	a.drawList(scr, w, h)
 	a.drawFooter(scr, w, h)
 	a.drawModal(scr, w, h)
@@ -96,31 +107,40 @@ func (a *app) draw(scr tcell.Screen) {
 // scrolls so the cursor stays on screen.
 func (a *app) drawList(scr tcell.Screen, w, h int) {
 	title, titleStyle := "✳ All sessions", styleTitle
+
 	if a.tool != 0 {
-		tool := harness(a.tool - 1)
+		tool := harness(a.tool - 1) //nolint:gosec // a.tool is 1 to 4 here
 		title, titleStyle = "✳ "+tool.String()+" sessions", styleTitle.Foreground(harnessColor(tool))
 	}
+
 	put(scr, 0, 0, w, titleStyle, title)
+
 	head := fmt.Sprintf("  %-8s  %-8s  %-16s  %6s  %-24s  %s", "from", "id", "date", "size", "project", "title")
 	put(scr, 0, 1, w, styleHeader, head)
 
 	rows := h - 4
+
 	if a.cur < a.offset {
 		a.offset = a.cur
 	}
+
 	if a.cur >= a.offset+rows {
 		a.offset = a.cur - rows + 1
 	}
+
 	if a.offset > 0 && a.offset > len(a.view)-1 {
 		a.offset = max(len(a.view)-1, 0)
 	}
+
 	for i := range rows {
 		idx := a.offset + i
 		if idx >= len(a.view) {
 			break
 		}
+
 		a.drawRow(scr, 2+i, w, a.view[idx], idx == a.cur)
 	}
+
 	if len(a.view) == 0 {
 		put(scr, 0, 2, w, styleDim, "no matching sessions")
 	}
@@ -130,30 +150,37 @@ func (a *app) drawList(scr tcell.Screen, w, h int) {
 // status message, or the selected session's id and folder.
 func (a *app) drawFooter(scr tcell.Screen, w, h int) {
 	put(scr, 0, h-2, w, styleDim, hint)
+
 	y := h - 1
 	if a.mode == modeFilter {
 		x := put(scr, 0, y, w, styleDim, "filter: ")
 		x = put(scr, x, y, w, styleYellow, a.input)
 		put(scr, x, y, w, styleDim, "_")
+
 		return
 	}
+
 	if a.status != "" {
 		put(scr, 0, y, w, styleCyan, a.status)
 		return
 	}
+
 	x := 0
 	if a.filter != "" {
 		x = put(scr, x, y, w, styleDim, "filter: ")
 		x = put(scr, x, y, w, styleYellow, a.filter)
 		x = put(scr, x, y, w, styleDim, "  ")
 	}
+
 	if s, ok := a.selected(); ok {
 		x = put(scr, x, y, w, styleID, s.uuid)
 		x = put(scr, x, y, w, styleDim, "  ")
+
 		p := prettyPath(s.cwd)
 		if p == "" {
 			p = prettyPath(s.path)
 		}
+
 		put(scr, x, y, w, stylePath, p)
 	}
 }
@@ -171,6 +198,8 @@ func (a *app) drawModal(scr tcell.Screen, w, h int) {
 		a.drawBackup(scr, w, h)
 	case modeImport:
 		a.drawImport(scr, w, h)
+	default:
+		// the list needs no dialog
 	}
 }
 
@@ -189,15 +218,18 @@ func dimBackdrop(scr tcell.Screen, w, h int) {
 // tailWidth keeps the end of s that fits in w terminal columns.
 func tailWidth(s string, w int) string {
 	r := []rune(s)
+
 	used, i := 0, len(r)
 	for i > 0 {
 		rw := max(runewidth.RuneWidth(r[i-1]), 1)
 		if used+rw > w {
 			break
 		}
+
 		used += rw
 		i--
 	}
+
 	return string(r[i:])
 }
 
@@ -208,19 +240,27 @@ func dlgTextWidth(w int) int { return max(20, min(w-8, 80)) }
 // wrapWidth cuts s into rows at most w columns wide. It cuts at any rune, so
 // a path with no spaces still wraps.
 func wrapWidth(s string, w int) []string {
-	var rows []string
-	var cur strings.Builder
+	var (
+		rows []string
+		cur  strings.Builder
+	)
+
 	used := 0
+
 	for _, r := range s {
 		rw := max(runewidth.RuneWidth(r), 1)
 		if used+rw > w && used > 0 {
 			rows = append(rows, cur.String())
 			cur.Reset()
+
 			used = 0
 		}
+
 		cur.WriteRune(r)
+
 		used += rw
 	}
+
 	return append(rows, cur.String())
 }
 
@@ -228,13 +268,17 @@ func wrapWidth(s string, w int) []string {
 // after the first are indented under the text.
 func wrapRows(prefix, text string, w int, style tcell.Style) []dlgLine {
 	pw := runewidth.StringWidth(prefix)
+
 	var rows []dlgLine
+
 	for i, part := range wrapWidth(text, max(dlgTextWidth(w)-pw, 4)) {
 		p := strings.Repeat(" ", pw)
 		if i == 0 {
 			p = prefix
 		}
+
 		rows = append(rows, dlgLine{p + part, style, false})
 	}
+
 	return rows
 }

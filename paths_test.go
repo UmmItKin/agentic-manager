@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -10,6 +9,7 @@ func TestPrettyPath(t *testing.T) {
 	if got := prettyPath("/tmp/x"); got != "/tmp/x" {
 		t.Fatalf("non-home path = %q", got)
 	}
+
 	if home := homeDir(); home != "" {
 		if got := prettyPath(home + "/Git/x"); got != "~/Git/x" {
 			t.Fatalf("home path = %q", got)
@@ -32,9 +32,10 @@ func TestProjectKey(t *testing.T) {
 func TestCompleteDir(t *testing.T) {
 	root := t.TempDir()
 	for _, d := range []string{"alpha", "alpine", "beta", ".hidden"} {
-		os.MkdirAll(filepath.Join(root, d), 0o755)
+		mustMkdir(t, filepath.Join(root, d))
 	}
-	os.WriteFile(filepath.Join(root, "afile"), nil, 0o600)
+
+	mustWrite(t, filepath.Join(root, "afile"), nil)
 	t.Setenv("HOME", root)
 
 	for _, c := range []struct {

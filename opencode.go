@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -12,29 +13,38 @@ func scanOpenCode() []session {
 		return nil
 	}
 	defer db.Close()
-	rows, err := db.Query(`select id, coalesce(directory,''), coalesce(title,''), time_updated from session_v2 where parent_id is null`)
+
+	rows, err := db.QueryContext(context.Background(), `select id, coalesce(directory,''), coalesce(title,''), time_updated from session_v2 where parent_id is null`)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
+
 	var out []session
+
 	for rows.Next() {
-		var id, dir, title string
-		var updated int64
+		var (
+			id, dir, title string
+			updated        int64
+		)
 		if rows.Scan(&id, &dir, &title, &updated) != nil {
 			continue
 		}
+
 		if title == "" {
 			title = noTitle
 		}
+
 		out = append(out, session{
 			harness: hOpenCode, path: openCodeDB, uuid: id, cwd: dir,
 			mtime: time.UnixMilli(updated), title: title,
 		})
 	}
+
 	if rows.Err() != nil {
 		return nil // a half-read list would look complete
 	}
+
 	return out
 }
 
@@ -47,20 +57,25 @@ func renameOpenCode(s session, title string) error {
 		return err
 	}
 	defer db.Close()
-	tx, err := db.Begin()
+
+	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.Exec(`update session_v2 set title = ? where id = ?`, title, s.uuid)
+
+	res, err := tx.ExecContext(context.Background(), `update session_v2 set title = ? where id = ?`, title, s.uuid)
 	if err != nil {
 		return fmt.Errorf("renaming in session_v2: %w", err)
 	}
+
 	if n, _ := res.RowsAffected(); n == 0 {
 		return errNotFound
 	}
-	if _, err := tx.Exec(`update session set title = ? where id = ?`, title, s.uuid); err != nil {
+
+	if _, err := tx.ExecContext(context.Background(), `update session set title = ? where id = ?`, title, s.uuid); err != nil {
 		return fmt.Errorf("renaming in session: %w", err)
 	}
+
 	return tx.Commit()
 }

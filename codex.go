@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,13 +13,16 @@ import (
 // appends one line per rename, so the last line for an id wins.
 func codexNames() map[string]string {
 	names := map[string]string{}
+
 	f, err := os.Open(filepath.Join(codexHome, "session_index.jsonl"))
 	if err != nil {
 		return names
 	}
 	defer f.Close()
+
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
+
 	for sc.Scan() {
 		var rec struct {
 			ID         string `json:"id"`
@@ -28,9 +32,11 @@ func codexNames() map[string]string {
 			names[rec.ID] = rec.ThreadName
 		}
 	}
+
 	if sc.Err() != nil {
 		return map[string]string{} // fall back to threads.title
 	}
+
 	return names
 }
 
@@ -41,37 +47,49 @@ func scanCodex() []session {
 		return nil
 	}
 	defer db.Close()
-	rows, err := db.Query(`select id, coalesce(rollout_path,''), updated_at, coalesce(cwd,''), coalesce(title,'') from threads`)
+
+	rows, err := db.QueryContext(context.Background(), `select id, coalesce(rollout_path,''), updated_at, coalesce(cwd,''), coalesce(title,'') from threads`)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
+
 	names := codexNames()
+
 	var out []session
+
 	for rows.Next() {
-		var id, rollout, cwd, title string
-		var updated int64
+		var (
+			id, rollout, cwd, title string
+			updated                 int64
+		)
 		if rows.Scan(&id, &rollout, &updated, &cwd, &title) != nil {
 			continue
 		}
+
 		if n := names[id]; n != "" {
 			title = n
 		}
+
 		if title == "" {
 			title = noTitle
 		}
+
 		var size int64
 		if info, err := os.Stat(rollout); err == nil {
 			size = info.Size()
 		}
+
 		out = append(out, session{
 			harness: hCodex, path: rollout, uuid: id, cwd: cwd,
 			mtime: time.Unix(updated, 0), size: size, title: title,
 		})
 	}
+
 	if rows.Err() != nil {
 		return nil // a half-read list would look complete
 	}
+
 	return out
 }
 
