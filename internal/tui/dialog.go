@@ -142,9 +142,14 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		return
 	}
 
+	stored := sessions.PrettyPath(s.Path)
+	if s.Harness == sessions.OpenCode {
+		stored = s.UUID
+	}
+
 	cwd := sessions.PrettyPath(s.CWD)
 	if cwd == "" {
-		cwd = sessions.PrettyPath(s.Path)
+		cwd = stored
 	}
 
 	lines := []dlgLine{
@@ -152,7 +157,7 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		{"", styleModal, false},
 		{sessions.ShortID(s.UUID) + "  " + s.Title, styleModal, false},
 		{cwd, styleModal, false},
-		{sessions.PrettyPath(s.Path), styleModalDim, false},
+		{stored, styleModalDim, false},
 		{"", styleModal, false},
 	}
 	if a.kids > 0 {

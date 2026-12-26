@@ -2,6 +2,7 @@ package sessions
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -30,13 +31,58 @@ func (h Harness) String() string {
 }
 
 var (
-	codexHome     = filepath.Join(homeDir(), ".codex")
-	openCodeDB    = filepath.Join(homeDir(), ".local", "share", "opencode", "opencode.db")
+	CodexHome     = filepath.Join(homeDir(), ".codex")
+	OpenCodeDB    = filepath.Join(homeDir(), ".local", "share", "opencode", "opencode.db")
 	agyHome       = filepath.Join(homeDir(), ".gemini", "antigravity-cli")
 	errNotFound   = errors.New("session not found in its tool's database")
-	errAgyRunning = errors.New("agy is running; close it before renaming its sessions")
-	ErrAgyBusy    = errors.New("agy is running; close it before deleting its sessions")
+	errAgyRunning = errors.New("agy is running; close it or run agy server stop before renaming its sessions")
+	ErrAgyBusy    = errors.New("agy is running; close it or run agy server stop before deleting its sessions")
 )
+
+const roleUser = "you"
+
+func OpenCommand(s Session) []string {
+	flag := [...]string{Claude: "--resume", Codex: "resume", OpenCode: "--session", Agy: "--conversation"}[s.Harness]
+
+	return []string{s.Harness.String(), flag, s.UUID}
+}
+
+func Subagents(s Session) int {
+	var path, query string
+
+	switch s.Harness {
+	case Claude:
+		return 0
+	case Codex:
+		path = filepath.Join(CodexHome, "state_5.sqlite")
+		query = `with recursive family(id) as (values (?) union
+			select child_thread_id from thread_spawn_edges join family on parent_thread_id = family.id)
+			select count(*) - 1 from family`
+	case OpenCode:
+		path = OpenCodeDB
+		query = `with recursive family(id) as (values (?) union
+			select s.id from session_v2 s join family on s.parent_id = family.id)
+			select count(*) - 1 from family`
+	case Agy:
+		path = filepath.Join(agyHome, "conversation_summaries.db")
+		query = `with recursive family(id) as (values (?) union
+			select conversation_id from conversation_summaries join family on parent_conversation_id = family.id)
+			select count(*) - 1 from family`
+	}
+
+	db, err := openDB(path, false)
+	if db == nil || err != nil {
+		return 0
+	}
+	defer closeQuietly(db)
+
+	var n int
+	if db.QueryRowContext(context.Background(), query, s.UUID).Scan(&n) != nil {
+		return 0
+	}
+
+	return n
+}
 
 func fileExists(path string) bool {
 	_, err := os.Stat(path)

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,22 +51,52 @@ func TestSameUUIDInOneFileIsTheSameSession(t *testing.T) {
 	}
 }
 
-func TestOtherToolsRefuseClaudeOnlyKeys(t *testing.T) {
-	codex := sessions.Session{Harness: sessions.Codex, Path: "/nowhere/x.jsonl", UUID: "x", Title: "t"}
+func pointTools(t *testing.T) {
+	t.Helper()
 
-	app := &app{full: []sessions.Session{codex}, view: []sessions.Session{codex}}
-	for _, r := range []rune{'d', 'm', 'a', 'r'} {
-		app.mode = modeNormal
-		app.status = ""
-		app.normalKey(nil, tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+	codex, openCode := sessions.CodexHome, sessions.OpenCodeDB
+	sessions.CodexHome = t.TempDir()
+	sessions.OpenCodeDB = filepath.Join(t.TempDir(), "opencode.db")
 
-		if app.mode != modeNormal || !strings.Contains(app.status, "only rename (n)") {
-			t.Fatalf("key %q: mode=%v status=%q", r, app.mode, app.status)
-		}
+	t.Cleanup(func() { sessions.CodexHome, sessions.OpenCodeDB = codex, openCode })
+}
+
+func TestCodexAndOpenCodeOpenPreviewAndDeleteButNotArchiveOrMove(t *testing.T) {
+	pointTools(t)
+
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
 	}
+	defer scr.Fini()
 
-	if app.full == nil || len(app.full) != 1 {
-		t.Fatal("a refused action removed the session from the list")
+	for _, h := range []sessions.Harness{sessions.Codex, sessions.OpenCode} {
+		s := sessions.Session{Harness: h, Path: "/nowhere/x.jsonl", UUID: "x", Title: "t"}
+		app := &app{full: []sessions.Session{s}, view: []sessions.Session{s}}
+
+		for r, want := range map[rune]mode{'d': modeConfirm, 'a': modeNormal, 'm': modeNormal} {
+			app.mode = modeNormal
+			app.normalKey(scr, tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+
+			if app.mode != want {
+				t.Fatalf("%s key %q: mode=%v status=%q", h, r, app.mode, app.status)
+			}
+
+			if want == modeNormal && app.status != "archive and move work on claude sessions only" {
+				t.Fatalf("%s key %q: status=%q", h, r, app.status)
+			}
+		}
+
+		app.mode = modeNormal
+		app.normalKey(scr, tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+
+		if app.mode != modePreview {
+			t.Fatalf("%s: enter did not open the preview, status=%q", h, app.status)
+		}
+
+		if len(app.full) != 1 {
+			t.Fatal("a refused action removed the session from the list")
+		}
 	}
 }
 

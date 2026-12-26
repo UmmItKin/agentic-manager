@@ -3,9 +3,11 @@ package sessions
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -61,7 +63,7 @@ func userText(raw json.RawMessage) string {
 		var parts []string
 
 		for _, b := range blocks {
-			if b.Type == "text" {
+			if strings.EqualFold(b.Type, "text") {
 				parts = append(parts, b.Text)
 			}
 		}
@@ -281,14 +283,25 @@ func ShortID(uuid string) string {
 }
 
 func Delete(s Session) (int, error) {
-	if s.Harness == Agy {
+	switch s.Harness {
+	case Claude:
+		return deleteClaude(s)
+	case Codex:
+		return deleteWithTool(s, "delete", "--force", s.UUID)
+	case OpenCode:
+		return deleteWithTool(s, "session", "delete", s.UUID)
+	case Agy:
 		if procRunning("agy") {
 			return 0, ErrAgyBusy
 		}
 
 		return deleteAgy(s)
+	default:
+		return 0, fmt.Errorf("cannot delete a session of unknown tool %d", s.Harness)
 	}
+}
 
+func deleteClaude(s Session) (int, error) {
 	side := sidecarDir(s)
 	if err := os.Remove(s.Path); err != nil {
 		return 0, err
@@ -299,4 +312,26 @@ func Delete(s Session) (int, error) {
 	}
 
 	return 1, nil
+}
+
+func deleteWithTool(s Session, args ...string) (int, error) {
+	kids := Subagents(s)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, s.Harness.String(), args...)
+	cmd.WaitDelay = time.Second
+
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return 1 + kids, nil
+	}
+
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if last := lines[len(lines)-1]; last != "" {
+		err = fmt.Errorf("%s (%w)", last, err)
+	}
+
+	return 0, err
 }

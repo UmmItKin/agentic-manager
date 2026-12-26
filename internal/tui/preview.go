@@ -53,11 +53,7 @@ func buildPreview(s sessions.Session, width int) []previewLine {
 	msgs := sessions.Conversation(s, 200)
 
 	for _, m := range msgs {
-		roleStyle := styleClaude
-		if m.Role == "agy" || m.Role == "task" {
-			roleStyle = harnessStyle(sessions.Agy)
-		}
-
+		roleStyle := harnessStyle(s.Harness)
 		if m.Role == "you" {
 			roleStyle = styleUser
 		}

@@ -6,8 +6,10 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ### Added
 - Tab switches between Claude Code, Codex, OpenCode and Antigravity sessions.
-- Preview of a conversation for Claude Code and Antigravity sessions.
+- Preview of a conversation for all four tools.
 - Delete and rename for Antigravity sessions. Subagent conversations are hidden from the list and go with their parent.
+- Delete for Codex and OpenCode sessions, through each tool's own command.
+- `r` opens a session in its own tool. Only Claude Code still needs the project folder to exist.
 - `b` backs a session up to a `.tar.gz` under `~/Downloads/agentic-manager-bak/`.
 - `i` imports such an archive. It restores under `~`, never overwrites a file, and refuses unsafe paths.
 - Dialog text wraps to the screen width.

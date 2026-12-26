@@ -31,7 +31,6 @@ var (
 	styleCyan   = styleNormal.Foreground(colCyan)
 	styleRed    = styleNormal.Foreground(colRed).Bold(true)
 	styleUser   = styleNormal.Foreground(colCyan).Bold(true)
-	styleClaude = styleNormal.Foreground(colAccent).Bold(true)
 
 	styleBackdrop = tcell.StyleDefault.Background(tcell.ColorDefault).Foreground(tcell.NewHexColor(0x343850))
 
