@@ -56,7 +56,7 @@ func readOpenCode(id string, limit int) []Message {
 	}
 	defer closeQuietly(db)
 
-	rows, err := db.QueryContext(context.Background(), `select type = 'user', coalesce(case type when 'user' then data ->> '$.text' else
+	rows, err := db.QueryContext(context.Background(), `select id, type = 'user', coalesce(case type when 'user' then data ->> '$.text' else
 		(select group_concat(value ->> '$.text', ' ') from json_each(data, '$.content') where value ->> '$.type' = 'text') end, '')
 		from session_message where session_id = ? and type in ('user', 'assistant') order by seq desc`, id)
 	if err != nil {
@@ -68,10 +68,15 @@ func readOpenCode(id string, limit int) []Message {
 
 	for (limit <= 0 || len(msgs) < limit) && rows.Next() {
 		var (
-			fromUser bool
-			text     string
+			msgID, text string
+			fromUser    bool
 		)
-		if rows.Scan(&fromUser, &text) != nil {
+		if rows.Scan(&msgID, &fromUser, &text) != nil {
+			continue
+		}
+
+		if text == "" && db.QueryRowContext(context.Background(), `select group_concat(data ->> '$.text', ' ' order by ordinal)
+			from session_part where message_id = ? and type = 'text'`, msgID).Scan(&text) != nil {
 			continue
 		}
 

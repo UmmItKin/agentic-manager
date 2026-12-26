@@ -72,7 +72,8 @@ if name == "opencode" and args[:2] == ["session", "delete"]:
     ids = [args[2]]
     for parent in ids:
         ids += [row[0] for row in db.execute("select id from session_v2 where parent_id = ?", (parent,))]
-    for table, column in [("session_v2", "id"), ("session", "id"), ("session_message", "session_id")]:
+    for table, column in [("session_v2", "id"), ("session", "id"), ("session_message", "session_id"),
+                          ("session_part", "session_id")]:
         db.executemany(f"delete from {table} where {column} = ?", [(i,) for i in ids])
     db.commit()
 """
@@ -164,10 +165,14 @@ def seed_fixtures(home):
              {"type": "tool", "name": "bash"},
              {"type": "text", "text": "opencode fixture reply"}]
     for seq, (kind, data) in enumerate([("user", {"text": "opencode fixture question"}),
-                                        ("assistant", {"content": reply})], 1):
+                                        ("assistant", {"content": []})], 1):
         stamp = int(time.time() * 1000)
         db.execute("insert into session_message values (?,?,?,?,?,?,?)",
                    (f"msg_fixture{seq}", OPENCODE_ID, kind, seq, stamp, stamp, json.dumps(data)))
+    db.execute("create table session_part (message_id text, session_id text, ordinal integer, type text, data text)")
+    for ordinal, part in enumerate(reply):
+        db.execute("insert into session_part values (?,?,?,?,?)",
+                   ("msg_fixture2", OPENCODE_ID, ordinal, part["type"], json.dumps(part)))
     db.commit()
     db.close()
 

@@ -59,8 +59,8 @@ func TestOpenCodeListsTopLevelAndRenames(t *testing.T) {
 func TestOpenCodePreviewShowsTheNewestMessagesInOrder(t *testing.T) {
 	pointTools(t)
 	makeDB(t, OpenCodeDB,
-		`create table session_message (session_id text, type text, seq integer, data text)`,
-		`insert into session_message values
+		`create table session_message (id text default '', session_id text, type text, seq integer, data text)`,
+		`insert into session_message (session_id, type, seq, data) values
 			('ses_1', 'assistant', 3, '{"content":[{"type":"reasoning","text":"thinking"},{"type":"text","text":"two"},{"type":"tool","text":"ls"},{"type":"text","text":"parts"}]}'),
 			('ses_1', 'user', 1, '{"text":"first  question"}'),
 			('ses_1', 'system', 2, '{"text":"system prompt"}'),
@@ -80,6 +80,27 @@ func TestOpenCodePreviewShowsTheNewestMessagesInOrder(t *testing.T) {
 
 	if got := Conversation(s, 1); !slices.Equal(got, want[1:]) {
 		t.Fatalf("limit should keep the newest message, got %v", got)
+	}
+}
+
+func TestOpenCodePreviewReadsRepliesStoredAsParts(t *testing.T) {
+	pointTools(t)
+	makeDB(t, OpenCodeDB,
+		`create table session_message (id text, session_id text, type text, seq integer, data text)`,
+		`create table session_part (message_id text, ordinal integer, type text, data text)`,
+		`insert into session_message values
+			('m1', 'ses_live', 'user', 1, '{"text":"question"}'),
+			('m2', 'ses_live', 'assistant', 2, '{"content":[]}'),
+			('m3', 'ses_live', 'assistant', 3, '{"content":[]}')`,
+		`insert into session_part values
+			('m2', 3, 'text', '{"text":"second"}'),
+			('m2', 0, 'reasoning', '{"text":"thinking"}'),
+			('m2', 1, 'text', '{"text":"first"}'),
+			('m3', 0, 'tool', '{"text":"ls"}')`)
+
+	want := []Message{{roleUser, "question"}, {"opencode", "first second"}}
+	if got := Conversation(Session{Harness: OpenCode, UUID: "ses_live"}, 10); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
