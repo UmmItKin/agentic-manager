@@ -74,7 +74,7 @@ agentic-manager -p <name>
 | Delete | Removes the transcript and its `<id>/` folder. Not reversible. |
 | Delete, Antigravity | Removes the conversation's rows from `conversation_summaries` and `conversations_fts`, then its `conversations/<id>.db`, `brain/<id>/` and `annotations/<id>.pbtxt`. The subagent conversations under it go too, and the dialog says how many. Deleting a subagent conversation on its own also removes its entry in the parent's `subagents` folder. Any delete is refused while `agy` is running. Not reversible. |
 | Rename, Codex | Appends a `thread_name` record to `~/.codex/session_index.jsonl`, the same record Codex writes. Nothing else changes. |
-| Rename, OpenCode | Sets `title` in `session_v2` and `session` in `~/.local/share/opencode/opencode.db`. `time_updated` is kept, so the session stays in place. |
+| Rename, OpenCode | Sets `title` in `session_v2` in `~/.local/share/opencode/opencode.db`, and in the older `session` table if the database has one. `time_updated` is kept, so the session stays in place. |
 | Rename, Antigravity | Sets `title` in `conversation_summaries` and in the search index `conversations_fts` in `~/.gemini/antigravity-cli/conversation_summaries.db`. |
 
 Rename and move are refused while a Claude process is running in that session or project, because a running Claude would overwrite the change or interleave its own writes. Antigravity rename is refused while `agy` is running, for the same reason. Codex and OpenCode are not blocked: Codex only appends to its index, and OpenCode writes its title in one transaction.

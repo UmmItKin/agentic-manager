@@ -54,3 +54,18 @@ func TestOpenCodeListsTopLevelAndRenames(t *testing.T) {
 		t.Fatalf("unknown id: err = %v", err)
 	}
 }
+
+func TestOpenCodeRenameWithoutTheOldSessionTable(t *testing.T) {
+	pointTools(t)
+	makeDB(t, openCodeDB,
+		`create table session_v2 (id text, parent_id text, directory text, title text, time_updated integer)`,
+		`insert into session_v2 values ('ses_1', null, '/work/one', 'one', 1797176483085)`)
+
+	if err := Rename(Session{Harness: OpenCode, UUID: "ses_1"}, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+
+	if s, _ := byUUID(scanOpenCode(), "ses_1"); s.Title != "renamed" {
+		t.Fatalf("title = %q", s.Title)
+	}
+}

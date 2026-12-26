@@ -14,5 +14,8 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - Brand colors per tool, and a terminal background that stays transparent.
 - MIT license, `.golangci.yml`, and a pre-commit hook for formatting, vet, lint and tests.
 
+### Fixed
+- Rename works on a new OpenCode 2 database, which has no `session` table.
+
 ### Changed
 - The single `main.go` is split into `cmd/agentic-manager`, `internal/tui` and `internal/sessions`, with the same behavior. Install with `go install github.com/UmmItKin/agentic-manager/cmd/agentic-manager@latest`.

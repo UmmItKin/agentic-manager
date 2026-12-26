@@ -69,8 +69,15 @@ func renameOpenCode(s Session, title string) error {
 		return errNotFound
 	}
 
-	if _, err := tx.ExecContext(context.Background(), `update session set title = ? where id = ?`, title, s.UUID); err != nil {
-		return fmt.Errorf("renaming in session: %w", err)
+	var legacy int
+	if err := tx.QueryRowContext(context.Background(), `select count(*) from sqlite_master where type = 'table' and name = 'session'`).Scan(&legacy); err != nil {
+		return fmt.Errorf("looking for the session table: %w", err)
+	}
+
+	if legacy > 0 {
+		if _, err := tx.ExecContext(context.Background(), `update session set title = ? where id = ?`, title, s.UUID); err != nil {
+			return fmt.Errorf("renaming in session: %w", err)
+		}
 	}
 
 	return tx.Commit()
