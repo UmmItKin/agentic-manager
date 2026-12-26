@@ -1,0 +1,300 @@
+{
+  "name": "other-tools",
+  "feature": "open-session",
+  "steps": [
+    {
+      "wait": "All sessions"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "01f00000"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: 01f00000"
+    },
+    {
+      "expect": "01f00000-0000-7000-8000-000000000001"
+    },
+    {
+      "expect": "codex fixture thread"
+    },
+    {
+      "type": "a"
+    },
+    {
+      "expect": "archive and move work on claude sessions only"
+    },
+    {
+      "inspect": "codex-title",
+      "arg": "01f00000-0000-7000-8000-000000000001",
+      "equals": "codex fixture thread"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "wait": "✳ preview"
+    },
+    {
+      "expect": "codex fixture question"
+    },
+    {
+      "expect": "codex fixture reply"
+    },
+    {
+      "snapshot": "codex-preview"
+    },
+    {
+      "key": "ESC"
+    },
+    {
+      "expect": "✳ All sessions"
+    },
+    {
+      "absent": "✳ preview"
+    },
+    {
+      "type": "r"
+    },
+    {
+      "wait": "returned from session"
+    },
+    {
+      "inspect": "tool-call",
+      "arg": "codex",
+      "equals": "codex resume 01f00000-0000-7000-8000-000000000001"
+    },
+    {
+      "type": "g"
+    },
+    {
+      "expect": "01f00000-0000-7000-8000-000000000001"
+    },
+    {
+      "type": "d"
+    },
+    {
+      "expect": "Delete session?"
+    },
+    {
+      "absent": "go with it"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "wait": "deleted 01f00000 and 0 subagent conversations"
+    },
+    {
+      "expect": "no matching sessions"
+    },
+    {
+      "absent": "codex fixture thread"
+    },
+    {
+      "inspect": "tool-call",
+      "arg": "codex",
+      "equals": "codex delete --force 01f00000-0000-7000-8000-000000000001"
+    },
+    {
+      "inspect": "codex-title",
+      "arg": "01f00000-0000-7000-8000-000000000001",
+      "equals": ""
+    },
+    {
+      "snapshot": "codex-deleted"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "ses_fixt"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: ses_fixt"
+    },
+    {
+      "expect": "ses_fixture0000000000000001"
+    },
+    {
+      "expect": "opencode fixture"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "wait": "✳ preview"
+    },
+    {
+      "expect": "opencode fixture question"
+    },
+    {
+      "expect": "opencode fixture reply"
+    },
+    {
+      "absent": "opencode fixture reasoning"
+    },
+    {
+      "snapshot": "opencode-preview"
+    },
+    {
+      "key": "ESC"
+    },
+    {
+      "expect": "✳ All sessions"
+    },
+    {
+      "absent": "✳ preview"
+    },
+    {
+      "type": "r"
+    },
+    {
+      "wait": "returned from session"
+    },
+    {
+      "inspect": "tool-call",
+      "arg": "opencode",
+      "equals": "opencode --session ses_fixture0000000000000001"
+    },
+    {
+      "type": "g"
+    },
+    {
+      "expect": "ses_fixture0000000000000001"
+    },
+    {
+      "type": "d"
+    },
+    {
+      "expect": "Delete session?"
+    },
+    {
+      "expect": "1 subagent conversations go with it."
+    },
+    {
+      "absent": "opencode.db"
+    },
+    {
+      "snapshot": "opencode-dialog"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "wait": "deleted ses_fixt and 1 subagent conversations"
+    },
+    {
+      "expect": "no matching sessions"
+    },
+    {
+      "absent": "opencode fixture"
+    },
+    {
+      "inspect": "tool-call",
+      "arg": "opencode",
+      "equals": "opencode session delete ses_fixture0000000000000001"
+    },
+    {
+      "inspect": "opencode-title",
+      "arg": "ses_fixture0000000000000001",
+      "equals": ""
+    },
+    {
+      "inspect": "opencode-title",
+      "arg": "ses_child00000000000000001",
+      "equals": ""
+    },
+    {
+      "snapshot": "opencode-deleted"
+    },
+    {
+      "type": "/"
+    },
+    {
+      "expect": "filter:"
+    },
+    {
+      "type": "a6e10000"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "expect": "filter: a6e10000"
+    },
+    {
+      "expect": "a6e10000-0000-4000-8000-000000000001"
+    },
+    {
+      "expect": "agy fixture"
+    },
+    {
+      "type": "r"
+    },
+    {
+      "wait": "returned from session"
+    },
+    {
+      "inspect": "tool-call",
+      "arg": "agy",
+      "equals": "agy --conversation a6e10000-0000-4000-8000-000000000001"
+    },
+    {
+      "type": "g"
+    },
+    {
+      "expect": "a6e10000-0000-4000-8000-000000000001"
+    },
+    {
+      "type": "d"
+    },
+    {
+      "expect": "Delete session?"
+    },
+    {
+      "key": "ENTER"
+    },
+    {
+      "wait": "deleted a6e10000 and 0 subagent conversations"
+    },
+    {
+      "expect": "no matching sessions"
+    },
+    {
+      "absent": "agy fixture"
+    },
+    {
+      "inspect": "agy-title",
+      "arg": "a6e10000-0000-4000-8000-000000000001",
+      "equals": ""
+    },
+    {
+      "inspect": "agy-search",
+      "arg": "fixture",
+      "equals": "0"
+    },
+    {
+      "inspect": "path-exists",
+      "arg": ".gemini/antigravity-cli/conversations/a6e10000-0000-4000-8000-000000000001.db",
+      "equals": "false"
+    },
+    {
+      "snapshot": "agy-deleted"
+    }
+  ]
+}

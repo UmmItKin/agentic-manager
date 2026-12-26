@@ -27,11 +27,10 @@ Preconditions:
 - **OpenCode.** Filter on `ses_fixt`, then `n`, then `renamed opencode`. The result: status `renamed ses_fixt`, and both `opencode-title` and `opencode-title-legacy` return `renamed opencode`.
 - **Run all three.** `.claude/skills/verify-agentic-manager/scripts/verify.sh drive rename-1 .claude/skills/verify-agentic-manager/scenarios/rename-session.json`. The run has 45 steps and passes when every step is `ok`.
 - **Antigravity.** Only when no `agy` process is running on the machine (the TUI refuses otherwise; an `agy` you did not start is not this verification's to stop). Then run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive agy-1 .claude/skills/verify-agentic-manager/scenarios/rename-agy.json`. The result: `agy-title` returns `renamed agy` and `agy-search` finds 2 rows.
-- **Refused while agy runs.** Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive agy-refused-1 .claude/skills/verify-agentic-manager/scenarios/rename-agy-refused.json`. The result: the status reads `agy is running; close it before renaming its sessions`, no dialog opens, and the store still has `agy fixture`.
+- **Refused while agy runs.** Run `.claude/skills/verify-agentic-manager/scripts/verify.sh drive agy-refused-1 .claude/skills/verify-agentic-manager/scenarios/rename-agy-refused.json`. The result: the status reads `agy is running; close it or run agy server stop before renaming its sessions`, no dialog opens, and the store still has `agy fixture`.
 
 ## Gotchas
 
 - Claude's rename is refused while a Claude process owns the session. The fixtures have no such process, so this does not apply to the verification run.
 - The `rename-agy` scenario fails on a machine where any `agy` process runs. That is the product working as designed, and the scenario then needs `rename-agy-refused` instead.
 - Codex: the index line is verified. Whether `codex resume <new name>` finds it while the Codex app-server is already running has not been confirmed. Test that by restarting the app-server, which can disturb live Codex sessions, so ask first.
-- Never press `r` in a drive. It runs the real `claude --resume`, which is outside the fixtures.
