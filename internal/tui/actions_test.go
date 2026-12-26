@@ -58,3 +58,15 @@ func TestResumeDir(t *testing.T) {
 		t.Fatalf("unknown project: %q", got)
 	}
 }
+
+func TestOtherToolsStartInTheSessionFolderWhenItExists(t *testing.T) {
+	dir := t.TempDir()
+
+	for _, h := range []sessions.Harness{sessions.Codex, sessions.OpenCode, sessions.Agy} {
+		for cwd, want := range map[string]string{dir: dir, filepath.Join(dir, "gone"): "", "": ""} {
+			if got, problem := startDir(sessions.Session{Harness: h, CWD: cwd}); got != want || problem != "" {
+				t.Errorf("%s cwd %q: dir=%q problem=%q", h, cwd, got, problem)
+			}
+		}
+	}
+}

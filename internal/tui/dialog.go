@@ -142,9 +142,14 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		return
 	}
 
+	stored := sessions.PrettyPath(s.Path)
+	if s.Harness == sessions.OpenCode {
+		stored = s.UUID
+	}
+
 	cwd := sessions.PrettyPath(s.CWD)
 	if cwd == "" {
-		cwd = sessions.PrettyPath(s.Path)
+		cwd = stored
 	}
 
 	lines := []dlgLine{
@@ -152,7 +157,7 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		{"", styleModal, false},
 		{sessions.ShortID(s.UUID) + "  " + s.Title, styleModal, false},
 		{cwd, styleModal, false},
-		{sessions.PrettyPath(s.Path), styleModalDim, false},
+		{stored, styleModalDim, false},
 		{"", styleModal, false},
 	}
 	if a.kids > 0 {
@@ -173,8 +178,14 @@ func (a *app) drawConfirm(scr tcell.Screen, w, h int) {
 		dlgLine{"[↑/↓] Select    [Enter] Confirm    [Esc] Cancel", styleModalDim, false},
 	)
 	if !drawDialog(scr, w, h, lines, styleBorder, 0) {
-		q := fmt.Sprintf("delete %s %s? [y/N]", sessions.ShortID(s.UUID), s.Title)
-		put(scr, 0, h-1, w, styleRed, q)
+		a.confirm = 1
+
+		q := "delete? [y/N] "
+		if a.kids > 0 {
+			q = fmt.Sprintf("delete with %d subagents? [y/N] ", a.kids)
+		}
+
+		put(scr, 0, h-1, w, styleRed, q+sessions.ShortID(s.UUID)+" "+s.Title)
 	}
 }
 

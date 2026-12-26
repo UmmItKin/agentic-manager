@@ -19,7 +19,7 @@ func (a *app) deleteSession(s sessions.Session) {
 		return
 	}
 
-	if s.Harness == sessions.Agy {
+	if s.Harness != sessions.Claude {
 		if n > 0 {
 			a.reload()
 			a.status = fmt.Sprintf("deleted %s and %d subagent conversations", sessions.ShortID(s.UUID), n-1)
@@ -57,10 +57,7 @@ func (a *app) claudeOnly(s sessions.Session) bool {
 		return true
 	}
 
-	a.status = s.Harness.String() + " sessions: only rename (n) is supported"
-	if s.Harness == sessions.Agy {
-		a.status = "agy sessions: only rename (n), preview and delete (d) are supported"
-	}
+	a.status = "archive and move work on claude sessions only"
 
 	return false
 }
@@ -89,15 +86,37 @@ func resumeDir(s sessions.Session) string {
 	return sessions.ProjectPath(s.Project)
 }
 
-func (a *app) resume(scr tcell.Screen, s sessions.Session) {
-	dir := resumeDir(s)
-	if dir == "" {
-		a.status = "resume failed: cannot tell which folder this project belongs to"
-		return
+func isDir(path string) bool {
+	st, err := os.Stat(path)
+
+	return err == nil && st.IsDir()
+}
+
+func startDir(s sessions.Session) (dir, problem string) {
+	if s.Harness != sessions.Claude {
+		if isDir(s.CWD) {
+			return s.CWD, ""
+		}
+
+		return "", ""
 	}
 
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		a.status = "resume failed: " + sessions.PrettyPath(dir) + " does not exist (press m to move the project)"
+	dir = resumeDir(s)
+	if dir == "" {
+		return "", "resume failed: cannot tell which folder this project belongs to"
+	}
+
+	if !isDir(dir) {
+		return "", "resume failed: " + sessions.PrettyPath(dir) + " does not exist (press m to move the project)"
+	}
+
+	return dir, ""
+}
+
+func (a *app) resume(scr tcell.Screen, s sessions.Session) {
+	dir, problem := startDir(s)
+	if problem != "" {
+		a.status = problem
 		return
 	}
 
@@ -106,7 +125,8 @@ func (a *app) resume(scr tcell.Screen, s sessions.Session) {
 		return
 	}
 
-	cmd := exec.CommandContext(context.Background(), "claude", "--resume", s.UUID)
+	argv := sessions.OpenCommand(s)
+	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout

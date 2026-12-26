@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,6 +58,40 @@ func TestConfirmDimsBackdrop(t *testing.T) {
 		if _, st, _ := scr.Get(0, 2); st == styleBackdrop {
 			t.Fatal("backdrop still dimmed after closing the dialog")
 		}
+	}
+}
+
+func TestShortDeletePromptDeletesOnlyOnY(t *testing.T) {
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr.Fini()
+
+	scr.SetSize(60, 12)
+
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	mustWrite(t, p, []byte("{}\n"))
+
+	s := sessions.Session{UUID: "12345678", Path: p, Title: "t"}
+	a := &app{full: []sessions.Session{s}, view: []sessions.Session{s}}
+
+	press := func(key tcell.Key, r rune) bool {
+		a.askDelete()
+		a.draw(scr)
+		a.confirmKey(tcell.NewEventKey(key, r, tcell.ModNone))
+
+		_, err := os.Stat(p)
+
+		return err == nil
+	}
+
+	if !press(tcell.KeyEnter, 0) || a.status != statusCancelled {
+		t.Fatalf("enter deleted the session, status = %q", a.status)
+	}
+
+	if press(tcell.KeyRune, 'y') {
+		t.Fatalf("y kept the session, status = %q", a.status)
 	}
 }
 

@@ -73,7 +73,7 @@ func (a *app) runeKey(scr tcell.Screen, r rune) bool {
 	}
 
 	if r == 'r' {
-		if s, ok := a.selected(); ok && a.claudeOnly(s) {
+		if s, ok := a.selected(); ok {
 			a.resume(scr, s)
 		}
 	}
@@ -88,7 +88,7 @@ func (a *app) last() {
 
 func (a *app) askPreview(scr tcell.Screen) {
 	s, ok := a.selected()
-	if !ok || (s.Harness != sessions.Agy && !a.claudeOnly(s)) {
+	if !ok {
 		return
 	}
 
@@ -163,17 +163,13 @@ func (a *app) askRename() {
 
 func (a *app) askDelete() {
 	s, ok := a.selected()
-	if !ok || (s.Harness != sessions.Agy && !a.claudeOnly(s)) {
+	if !ok {
 		return
 	}
 
 	a.pending = &s
 	a.confirm = 0
-
-	a.kids = 0
-	if s.Harness == sessions.Agy {
-		a.kids = sessions.AgySubagents(s.UUID)
-	}
+	a.kids = sessions.Subagents(s)
 
 	a.mode = modeConfirm
 }

@@ -33,6 +33,7 @@ CLAUDE_ONE = "11111111-1111-4111-8111-111111111111"
 CLAUDE_TWO = "22222222-2222-4222-8222-222222222222"
 CODEX_ID = "01f00000-0000-7000-8000-000000000001"
 OPENCODE_ID = "ses_fixture0000000000000001"
+OPENCODE_CHILD_ID = "ses_child00000000000000001"
 AGY_ID = "a6e10000-0000-4000-8000-000000000001"
 
 NAMED_KEYS = {
@@ -45,6 +46,37 @@ NAMED_KEYS = {
     "CTRL-U": b"\x15",
     "CTRL-C": b"\x03",
 }
+
+
+TOOLS = ("claude", "codex", "opencode", "agy")
+
+STUB = """import sqlite3
+import sys
+from pathlib import Path
+
+home = Path(__file__).resolve().parents[1]
+name, args = Path(__file__).name, sys.argv[1:]
+with (home / "tool-calls.log").open("a") as log:
+    log.write(" ".join([name, *args]) + "\\n")
+
+if name == "codex" and args[:2] == ["delete", "--force"]:
+    db = sqlite3.connect(home / ".codex" / "state_5.sqlite")
+    tree = ("with recursive t(id) as (values (?) union "
+            "select child_thread_id from thread_spawn_edges join t on parent_thread_id = t.id) ")
+    db.execute(tree + "delete from threads where id in t", (args[2],))
+    db.execute(tree + "delete from thread_spawn_edges where child_thread_id in t", (args[2],))
+    db.commit()
+
+if name == "opencode" and args[:2] == ["session", "delete"]:
+    db = sqlite3.connect(home / ".local" / "share" / "opencode" / "opencode.db")
+    ids = [args[2]]
+    for parent in ids:
+        ids += [row[0] for row in db.execute("select id from session_v2 where parent_id = ?", (parent,))]
+    for table, column in [("session_v2", "id"), ("session", "id"), ("session_message", "session_id"),
+                          ("session_part", "session_id")]:
+        db.executemany(f"delete from {table} where {column} = ?", [(i,) for i in ids])
+    db.commit()
+"""
 
 
 def fail(msg, code=1):
@@ -85,6 +117,12 @@ def seed_fixtures(home):
     demo.mkdir(parents=True, exist_ok=True)
     cwd = str(demo)
 
+    (home / "bin").mkdir(exist_ok=True)
+    for tool in TOOLS:
+        stub = home / "bin" / tool
+        stub.write_text(f"#!{Path(sys.executable).resolve()}\n{STUB}")
+        stub.chmod(0o755)
+
     project = home / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", cwd)
     project.mkdir(parents=True, exist_ok=True)
     for uuid, prompt in [(CLAUDE_ONE, "claude fixture one"), (CLAUDE_TWO, "claude fixture two")]:
@@ -98,11 +136,15 @@ def seed_fixtures(home):
     codex.mkdir(parents=True, exist_ok=True)
     rollout = codex / "sessions" / "2026" / "12" / "14" / "rollout-fixture.jsonl"
     rollout.parent.mkdir(parents=True, exist_ok=True)
-    rollout.write_text("")
+    items = [("UserMessage", "text", "codex fixture question"), ("AgentMessage", "Text", "codex fixture reply")]
+    lines = [{"type": "event_msg", "payload": {"type": "item_completed",
+              "item": {"type": kind, "content": [{"type": block, "text": text}]}}} for kind, block, text in items]
+    rollout.write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in lines) + "\n")
     db = sqlite3.connect(codex / "state_5.sqlite")
     db.execute("create table threads (id text primary key, rollout_path text, updated_at integer, cwd text, title text)")
     db.execute("insert into threads values (?,?,?,?,?)",
                (CODEX_ID, str(rollout), int(time.time()), cwd, "codex fixture thread"))
+    db.execute("create table thread_spawn_edges (parent_thread_id text, child_thread_id text, status text)")
     db.commit()
     db.close()
     (codex / "session_index.jsonl").write_text("")
@@ -115,6 +157,22 @@ def seed_fixtures(home):
     db.execute("insert into session_v2 values (?,?,?,?,?)",
                (OPENCODE_ID, None, cwd, "opencode fixture", int(time.time() * 1000)))
     db.execute("insert into session values (?,?)", (OPENCODE_ID, "opencode fixture"))
+    db.execute("insert into session_v2 values (?,?,?,?,?)",
+               (OPENCODE_CHILD_ID, OPENCODE_ID, cwd, "opencode fixture subagent", int(time.time() * 1000)))
+    db.execute("create table session_message (id text primary key, session_id text, type text, seq integer, "
+               "time_created integer, time_updated integer, data text)")
+    reply = [{"type": "reasoning", "text": "opencode fixture reasoning"},
+             {"type": "tool", "name": "bash"},
+             {"type": "text", "text": "opencode fixture reply"}]
+    for seq, (kind, data) in enumerate([("user", {"text": "opencode fixture question"}),
+                                        ("assistant", {"content": []})], 1):
+        stamp = int(time.time() * 1000)
+        db.execute("insert into session_message values (?,?,?,?,?,?,?)",
+                   (f"msg_fixture{seq}", OPENCODE_ID, kind, seq, stamp, stamp, json.dumps(data)))
+    db.execute("create table session_part (message_id text, session_id text, ordinal integer, type text, data text)")
+    for ordinal, part in enumerate(reply):
+        db.execute("insert into session_part values (?,?,?,?,?)",
+                   ("msg_fixture2", OPENCODE_ID, ordinal, part["type"], json.dumps(part)))
     db.commit()
     db.close()
 
@@ -125,6 +183,7 @@ def seed_fixtures(home):
     db.execute("create table conversation_summaries (conversation_id text primary key, title text, preview text, "
                "last_modified_time text, workspace_uris text, parent_conversation_id text not null default '')")
     db.execute("create virtual table conversations_fts using fts5(conversation_id unindexed, title)")
+    db.execute("create table conversation_parents (conversation_id text primary key, parent_id text not null)")
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.000000000+00:00")
     db.execute("insert into conversation_summaries (conversation_id, title, preview, last_modified_time, workspace_uris) values (?,?,?,?,?)",
                (AGY_ID, "agy fixture", "agy fixture", stamp, json.dumps([f"file://{cwd}"])))
@@ -278,6 +337,7 @@ def cmd_doctor(run):
     }
     for tool, path in fixtures.items():
         good &= check(f"{tool} fixture present", path.exists(), str(path.relative_to(home)))
+        good &= check(f"{tool} stub present", os.access(home / "bin" / tool, os.X_OK), f"bin/{tool}")
     if agy_running():
         print("note agy is running on this machine (not ours); its rename is refused until it exits")
     print(f"revision {state['revision']}, created {state['created']}")
@@ -294,6 +354,10 @@ def cmd_inspect(run, what, arg):
 def read_value(home, what, arg):
     if what == "path-exists":
         return str(any(home.glob(arg))).lower()
+    if what == "tool-call":
+        log = home / "tool-calls.log"
+        lines = log.read_text().splitlines() if log.exists() else []
+        return next((line for line in reversed(lines) if line.split(" ")[0] == arg), "")
     if what == "claude-exists":
         return str(any(home.glob(f".claude/projects/*/{arg}.jsonl"))).lower()
     if what == "claude-title":
@@ -317,6 +381,8 @@ def read_value(home, what, arg):
             if rec.get("id") == arg:
                 name = rec.get("thread_name", name)
         return name
+    if what == "codex-title":
+        return sql_one(home / ".codex/state_5.sqlite", "select title from threads where id = ?", (arg,))
     if what == "opencode-title":
         return sql_one(home / ".local/share/opencode/opencode.db",
                        "select title from session_v2 where id = ?", (arg,))
@@ -344,10 +410,12 @@ def sql_one(path, query, params):
 def cmd_drive(run, scenario_path):
     state, home = load_state(run)
     scenario = json.loads(Path(scenario_path).read_text())
+    if not all(os.access(home / "bin" / tool, os.X_OK) for tool in TOOLS):
+        fail("this run has no tool stubs; clean it up and launch a new one")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
     ev = EVIDENCE / run / f"{scenario['name']}-{stamp}"
     (ev / "screens").mkdir(parents=True)
-    env = {"HOME": str(home), "PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "C.UTF-8"}
+    env = {"HOME": str(home), "PATH": f"{home / 'bin'}{os.pathsep}{os.environ['PATH']}", "TERM": "xterm-256color", "LANG": "C.UTF-8"}
     argv = [state["binary"], *scenario.get("args", [])]
     term = Pty(argv, env, cwd=str(home))
     steps_log, ok, shot_no = [], True, 0

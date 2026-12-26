@@ -131,7 +131,7 @@ func requireGone(t *testing.T, ids ...string) {
 func TestAgyDeleteOfASubagentAlsoDropsTheParentsEntry(t *testing.T) {
 	agyFamilyFixture(t)
 
-	if n := AgySubagents("p"); n != 2 {
+	if n := Subagents(Session{Harness: Agy, UUID: "p"}); n != 2 {
 		t.Fatalf("p has 2 conversations under it, counted %d", n)
 	}
 

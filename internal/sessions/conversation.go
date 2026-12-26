@@ -25,7 +25,7 @@ func parseTurn(line string) (Message, bool) {
 		return Message{}, false
 	}
 
-	role := "you"
+	role := roleUser
 	if o.Type == "assistant" {
 		role = "claude"
 	}
@@ -33,7 +33,7 @@ func parseTurn(line string) (Message, bool) {
 	return Message{Role: role, Text: t}, true
 }
 
-func readConversation(path string, limit int) []Message {
+func readMessages(path string, limit int, parse func(string) (Message, bool)) []Message {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -46,7 +46,7 @@ func readConversation(path string, limit int) []Message {
 
 	for {
 		line, err := r.ReadString('\n')
-		if m, ok := parseTurn(line); ok {
+		if m, ok := parse(line); ok {
 			msgs = append(msgs, m)
 		}
 
@@ -67,9 +67,14 @@ func lastMessages(msgs []Message, limit int) []Message {
 }
 
 func Conversation(s Session, limit int) []Message {
-	if s.Harness == Agy {
+	switch s.Harness {
+	case Codex:
+		return readMessages(s.Path, limit, parseCodex)
+	case OpenCode:
+		return readOpenCode(s.UUID, limit)
+	case Agy:
 		return readAgy(s.UUID, limit)
+	default:
+		return readMessages(s.Path, limit, parseTurn)
 	}
-
-	return readConversation(s.Path, limit)
 }

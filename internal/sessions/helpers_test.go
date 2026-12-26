@@ -33,13 +33,13 @@ func makeDB(t *testing.T, path string, stmts ...string) {
 func pointTools(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	codexHome = filepath.Join(dir, "codex")
-	openCodeDB = filepath.Join(dir, "opencode", "opencode.db")
+	CodexHome = filepath.Join(dir, "codex")
+	OpenCodeDB = filepath.Join(dir, "opencode", "opencode.db")
 	agyHome = filepath.Join(dir, "agy")
 
 	t.Cleanup(func() {
-		codexHome = filepath.Join(homeDir(), ".codex")
-		openCodeDB = filepath.Join(homeDir(), ".local", "share", "opencode", "opencode.db")
+		CodexHome = filepath.Join(homeDir(), ".codex")
+		OpenCodeDB = filepath.Join(homeDir(), ".local", "share", "opencode", "opencode.db")
 		agyHome = filepath.Join(homeDir(), ".gemini", "antigravity-cli")
 	})
 

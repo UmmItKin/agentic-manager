@@ -1,7 +1,6 @@
 package sessions
 
 import (
-	"bufio"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -18,28 +17,7 @@ func readAgy(id string, limit int) []Message {
 		return nil
 	}
 
-	f, err := os.Open(filepath.Join(agyHome, "brain", id, ".system_generated", "logs", "transcript.jsonl"))
-	if err != nil {
-		return nil
-	}
-	defer closeQuietly(f)
-
-	r := bufio.NewReaderSize(f, 1<<20)
-
-	var msgs []Message
-
-	for {
-		line, err := r.ReadString('\n')
-		if m, ok := parseAgyStep(line); ok {
-			msgs = append(msgs, m)
-		}
-
-		if err != nil {
-			break
-		}
-	}
-
-	return lastMessages(msgs, limit)
+	return readMessages(filepath.Join(agyHome, "brain", id, ".system_generated", "logs", "transcript.jsonl"), limit, parseAgyStep)
 }
 
 func parseAgyStep(line string) (Message, bool) {
@@ -55,7 +33,7 @@ func parseAgyStep(line string) (Message, bool) {
 
 	switch o.Type {
 	case "USER_INPUT":
-		role, text = "you", between(text, "<USER_REQUEST>", "</USER_REQUEST>")
+		role, text = roleUser, between(text, "<USER_REQUEST>", "</USER_REQUEST>")
 	case "PLANNER_RESPONSE":
 		role = "agy"
 	case "SYSTEM_MESSAGE":
@@ -260,8 +238,6 @@ func removeAgyFiles(ids []string, parent, deleted string) error {
 
 	return first
 }
-
-func AgySubagents(id string) int { return len(agyFamily(id)) - 1 }
 
 type agyQuerier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)

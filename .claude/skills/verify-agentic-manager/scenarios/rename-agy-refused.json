@@ -30,7 +30,7 @@
       "key": "n"
     },
     {
-      "expect": "agy is running; close it before renaming its sessions"
+      "expect": "agy is running; close it or run agy server stop before renaming its sessions"
     },
     {
       "absent": "Rename session"
