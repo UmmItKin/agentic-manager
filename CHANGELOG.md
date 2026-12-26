@@ -18,6 +18,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ### Fixed
 - Rename works on a new OpenCode 2 database, which has no `session` table.
+- Enter cancels the one-line delete prompt of a small terminal, as its `[y/N]` says. It deleted the session before.
 
 ### Changed
 - The single `main.go` is split into `cmd/agentic-manager`, `internal/tui` and `internal/sessions`, with the same behavior. Install with `go install github.com/UmmItKin/agentic-manager/cmd/agentic-manager@latest`.

@@ -29,6 +29,7 @@ Preconditions:
 ## Gotchas
 
 - Enter on the menu deletes when Delete is highlighted, which is the default. Check that the menu is open before pressing Enter.
+- On a small terminal the menu becomes a one-line `[y/N]` prompt. There Enter cancels and only `y` deletes.
 - A cancelled delete must leave the file exactly where it was. Confirm with the store check, not only the status line.
 - The Codex and OpenCode stubs do the deleting in a drive, so the drive proves the command sent, not what the real tool removes.
 - Antigravity delete is refused while any `agy` process runs on the machine.
